@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import {
   Activity,
   ArrowDownRight,
@@ -26,10 +26,22 @@ import {
   X,
 } from 'lucide-react';
 import {
+  createTicket as createTicketRequest,
+  getCurrentUser,
+  getDashboardSummary,
+  getTickets,
+  login,
+  registerEmployee,
+  type ApiUser,
+  type AuthenticatedSession,
+  type DashboardSummary,
+} from './api';
+import {
   filterTickets,
   formatDate,
+  formatTicketId,
+  getWeeklyTicketActivity,
   getTicketCounts,
-  initialTickets,
   type Priority,
   type StatusFilter,
   type Ticket,
@@ -40,59 +52,186 @@ type Page = 'Overview' | 'My tickets' | 'Knowledge base';
 
 const departments = ['IT', 'Operations', 'Fleet', 'Finance', 'HR', 'Customer Support'];
 
+async function loadWorkspace(session: AuthenticatedSession): Promise<{
+  tickets: Ticket[];
+  summary: DashboardSummary | null;
+}> {
+  const summaryRequest = session.user.role === 'employee'
+    ? Promise.resolve(null)
+    : getDashboardSummary(session.token);
+  const [tickets, summary] = await Promise.all([
+    getTickets(session.token, session.user),
+    summaryRequest,
+  ]);
+  return { tickets, summary };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}
+
+function userInitials(name: string): string {
+  return name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase();
+}
+
+function roleLabel(role: ApiUser['role']): string {
+  return role === 'support_staff' ? 'Support staff' : role[0].toUpperCase() + role.slice(1);
+}
+
+function donutStyle(total: number, values: DashboardSummary['by_status']): CSSProperties {
+  if (!total) return { background: '#e8e9ef' };
+  const open = (values.open / total) * 100;
+  const inProgress = open + (values.in_progress / total) * 100;
+  const resolved = inProgress + (values.resolved / total) * 100;
+  return {
+    background: `conic-gradient(#7964e8 0 ${open}%, #54a0ee ${open}% ${inProgress}%, #4fc4a0 ${inProgress}% ${resolved}%, #e8e9ef ${resolved}% 100%)`,
+  };
+}
+
+function linePath(values: number[], maximum: number): string {
+  const lastIndex = values.length - 1;
+  return values.map((value, index) => {
+    const x = (index / lastIndex) * 640;
+    const y = 140 - (value / maximum) * 130;
+    return `${index === 0 ? 'M' : 'L'} ${x} ${y}`;
+  }).join(' ');
+}
+
 function App() {
-  const [tickets, setTickets] = useState(initialTickets);
+  const [session, setSession] = useState<AuthenticatedSession | null>(null);
+  const [isBooting, setIsBooting] = useState(true);
+  const [authError, setAuthError] = useState('');
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [activePage, setActivePage] = useState<Page>('Overview');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    const restoreSession = async () => {
+      const token = window.localStorage.getItem('opsdesk_token');
+      if (!token) {
+        setIsBooting(false);
+        return;
+      }
+
+      try {
+        const user = await getCurrentUser(token);
+        const restoredSession = { token, user };
+        const workspace = await loadWorkspace(restoredSession);
+        if (cancelled) return;
+        setSession(restoredSession);
+        setTickets(workspace.tickets);
+        setSummary(workspace.summary);
+      } catch (error) {
+        window.localStorage.removeItem('opsdesk_token');
+        if (!cancelled) setAuthError(errorMessage(error));
+      } finally {
+        if (!cancelled) setIsBooting(false);
+      }
+    };
+
+    void restoreSession();
+    return () => { cancelled = true; };
+  }, []);
+
+  async function completeLogin(nextSession: AuthenticatedSession) {
+    const workspace = await loadWorkspace(nextSession);
+    window.localStorage.setItem('opsdesk_token', nextSession.token);
+    setSession(nextSession);
+    setTickets(workspace.tickets);
+    setSummary(workspace.summary);
+    setAuthError('');
+  }
+
+  function signOut() {
+    window.localStorage.removeItem('opsdesk_token');
+    setSession(null);
+    setTickets([]);
+    setSummary(null);
+    setActivePage('Overview');
+    setQuery('');
+    setNotice('');
+  }
+
   const todayLabel = new Intl.DateTimeFormat('en-US', {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
     year: 'numeric',
   }).format(new Date()).toUpperCase();
-  const chartDateLabels = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date();
-    date.setDate(date.getDate() - (6 - index));
-    return new Intl.DateTimeFormat('en', { month: 'short', day: '2-digit' }).format(date);
-  });
-
   const counts = useMemo(() => getTicketCounts(tickets), [tickets]);
+  const weeklyActivity = useMemo(() => getWeeklyTicketActivity(tickets), [tickets]);
+  const chartMaximum = Math.max(4, ...weeklyActivity.flatMap((day) => [day.created, day.resolved]));
+  const createdLine = linePath(weeklyActivity.map((day) => day.created), chartMaximum);
+  const resolvedLine = linePath(weeklyActivity.map((day) => day.resolved), chartMaximum);
+  const createdArea = `${createdLine} L 640 150 L 0 150 Z`;
   const filteredTickets = useMemo(
     () => filterTickets(tickets, query, statusFilter),
     [tickets, query, statusFilter],
   );
 
-  function createTicket(event: FormEvent<HTMLFormElement>) {
+  async function createTicket(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
-    const newTicket: Ticket = {
-      id: `OPS-${2482 + tickets.length - initialTickets.length}`,
-      title: String(formData.get('title')).trim(),
-      description: String(formData.get('description')).trim(),
-      department: String(formData.get('department')),
-      priority: String(formData.get('priority')) as Priority,
-      status: 'open',
-      createdBy: 'You',
-      assignee: null,
-      createdAt: new Date().toISOString(),
-    };
-    setTickets((current) => [newTicket, ...current]);
-    setStatusFilter('all');
-    setQuery('');
-    setIsCreateOpen(false);
-    setActivePage('My tickets');
-    setNotice('Your ticket has been created.');
-    window.setTimeout(() => setNotice(''), 3500);
+    if (!session) {
+      setNotice('Please sign in again before creating a request.');
+      return;
+    }
+
+    setIsSubmittingTicket(true);
+    try {
+      const newTicket = await createTicketRequest(session.token, session.user, {
+        title: String(formData.get('title')).trim(),
+        description: String(formData.get('description')).trim(),
+        department: String(formData.get('department')),
+        priority: String(formData.get('priority')) as Priority,
+      });
+      setTickets((current) => [newTicket, ...current]);
+      setStatusFilter('all');
+      setQuery('');
+      setIsCreateOpen(false);
+      setActivePage('My tickets');
+      setNotice('Your ticket has been created.');
+      if (session.user.role !== 'employee') {
+        try {
+          setSummary(await getDashboardSummary(session.token));
+        } catch (error) {
+          setNotice(`Request saved, but dashboard refresh failed: ${errorMessage(error)}`);
+        }
+      }
+      window.setTimeout(() => setNotice(''), 3500);
+    } catch (error) {
+      setNotice(errorMessage(error));
+    } finally {
+      setIsSubmittingTicket(false);
+    }
   }
 
+  if (isBooting) return <LoadingScreen />;
+  if (!session) {
+    return <LoginScreen
+      initialError={authError}
+      onAuthenticated={completeLogin}
+      onClearError={() => setAuthError('')}
+    />;
+  }
+
+  const user = session.user;
   const displayedTickets = activePage === 'My tickets'
-    ? filteredTickets.filter((ticket) => ticket.createdBy === 'You' || ticket.createdBy === 'Jordan Lee')
+    ? filteredTickets.filter((ticket) => ticket.createdBy === user.name)
     : filteredTickets;
+  const statusCounts = summary?.by_status ?? counts;
+  const totalTickets = summary?.total_tickets ?? tickets.length;
+  const unresolvedTickets = summary?.unresolved_tickets ?? counts.open + counts.in_progress;
+  const resolvedTickets = summary?.resolved_tickets ?? counts.resolved + counts.closed;
+  const userTicketCount = tickets.filter((ticket) => ticket.createdBy === user.name).length;
 
   return (
     <div className="app-shell">
@@ -113,7 +252,7 @@ function App() {
         <div className="nav-label">WORKSPACE</div>
         <nav className="primary-nav" aria-label="Main navigation">
           <NavItem icon={<LayoutDashboard size={18} />} label="Overview" active={activePage === 'Overview'} onClick={() => { setActivePage('Overview'); setSidebarOpen(false); }} />
-          <NavItem icon={<TicketIcon size={18} />} label="My tickets" count={tickets.filter((ticket) => ticket.createdBy === 'You' || ticket.createdBy === 'Jordan Lee').length.toString()} active={activePage === 'My tickets'} onClick={() => { setActivePage('My tickets'); setSidebarOpen(false); }} />
+          <NavItem icon={<TicketIcon size={18} />} label="My tickets" count={userTicketCount.toString()} active={activePage === 'My tickets'} onClick={() => { setActivePage('My tickets'); setSidebarOpen(false); }} />
           <NavItem icon={<BookOpen size={18} />} label="Knowledge base" active={activePage === 'Knowledge base'} onClick={() => { setActivePage('Knowledge base'); setSidebarOpen(false); }} />
         </nav>
 
@@ -130,9 +269,9 @@ function App() {
             <p>Our support team is always happy to help.</p>
             <button onClick={() => setActivePage('Knowledge base')}>Visit help center <ArrowRight size={14} /></button>
           </div>
-          <button className="profile-button">
-            <div className="avatar avatar--profile">JL</div>
-            <div className="profile-copy"><strong>Jordan Lee</strong><span>Employee</span></div>
+          <button className="profile-button" onClick={signOut} title="Sign out">
+            <div className="avatar avatar--profile">{userInitials(user.name)}</div>
+            <div className="profile-copy"><strong>{user.name}</strong><span>{roleLabel(user.role)} · Sign out</span></div>
             <MoreDots />
           </button>
         </div>
@@ -150,7 +289,7 @@ function App() {
             </label>
             <button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNotice('You’re all caught up.')}><Bell size={19} /><i /></button>
             <span className="topbar-divider" />
-            <div className="avatar avatar--top">JL</div>
+            <div className="avatar avatar--top">{userInitials(user.name)}</div>
           </div>
         </header>
 
@@ -163,7 +302,7 @@ function App() {
               <section className="welcome-row">
                 <div>
                   <div className="eyebrow"><span className="eyebrow-dot" /> {todayLabel}</div>
-                  <h1>{activePage === 'Overview' ? <>Good morning, Jordan <span className="wave">✦</span></> : 'Your tickets'}</h1>
+                  <h1>{activePage === 'Overview' ? <>Good morning, {user.name.split(' ')[0]} <span className="wave">✦</span></> : 'Your tickets'}</h1>
                   <p className="welcome-subtitle">{activePage === 'Overview' ? 'Here’s what’s happening with your support requests.' : 'Track your requests and stay up to date with every response.'}</p>
                 </div>
                 <button className="button button-primary new-ticket-button" onClick={() => setIsCreateOpen(true)}><Plus size={17} /> New ticket</button>
@@ -172,10 +311,10 @@ function App() {
               {activePage === 'Overview' && (
                 <>
                   <section className="metrics-grid" aria-label="Ticket summary">
-                    <MetricCard icon={<FileText size={18} />} iconTone="violet" label="Total requests" value={tickets.length.toString()} change="+2 this week" trend="up" />
-                    <MetricCard icon={<Clock3 size={18} />} iconTone="amber" label="Awaiting response" value={(counts.open + counts.in_progress).toString()} change="Across all requests" trend="neutral" />
-                    <MetricCard icon={<Check size={19} />} iconTone="green" label="Resolved this month" value={counts.resolved.toString()} change="+12% from last month" trend="up" />
-                    <MetricCard icon={<Activity size={18} />} iconTone="blue" label="Avg. response time" value="2.4h" change="18% faster this month" trend="down" />
+                    <MetricCard icon={<FileText size={18} />} iconTone="violet" label="Total requests" value={totalTickets.toString()} change="Live from OpsDesk" trend="neutral" />
+                    <MetricCard icon={<Clock3 size={18} />} iconTone="amber" label="Awaiting response" value={unresolvedTickets.toString()} change="Open or in progress" trend="neutral" />
+                    <MetricCard icon={<Check size={19} />} iconTone="green" label="Resolved / closed" value={resolvedTickets.toString()} change="All completed requests" trend="neutral" />
+                    <MetricCard icon={<Activity size={18} />} iconTone="blue" label="High-priority tickets" value={tickets.filter((ticket) => ticket.priority === 'high' || ticket.priority === 'critical').length.toString()} change="High or critical priority" trend="neutral" />
                   </section>
 
                   <section className="middle-grid">
@@ -186,17 +325,17 @@ function App() {
                       </div>
                       <div className="chart-legend"><span><i className="legend-dot violet-dot" /> Created</span><span><i className="legend-dot mint-dot" /> Resolved</span></div>
                       <div className="chart" role="img" aria-label="Request activity trend chart">
-                        <div className="chart-y-labels"><span>12</span><span>8</span><span>4</span><span>0</span></div>
+                        <div className="chart-y-labels"><span>{chartMaximum}</span><span>{Math.round(chartMaximum * 2 / 3)}</span><span>{Math.round(chartMaximum / 3)}</span><span>0</span></div>
                         <div className="chart-plot">
                           <div className="chart-gridline line-one" /><div className="chart-gridline line-two" /><div className="chart-gridline line-three" /><div className="chart-gridline line-four" />
                           <svg viewBox="0 0 640 150" preserveAspectRatio="none" aria-hidden="true">
                             <defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8b75f8" stopOpacity=".19" /><stop offset="100%" stopColor="#8b75f8" stopOpacity="0" /></linearGradient></defs>
-                            <path d="M0 112 C42 105 53 91 91 96 S151 67 183 76 S244 87 275 62 S336 80 366 67 S423 39 458 53 S516 44 548 24 S604 41 640 12 L640 150 L0 150 Z" fill="url(#chartFill)" />
-                            <path d="M0 112 C42 105 53 91 91 96 S151 67 183 76 S244 87 275 62 S336 80 366 67 S423 39 458 53 S516 44 548 24 S604 41 640 12" fill="none" stroke="#8973f5" strokeWidth="3" vectorEffect="non-scaling-stroke" />
-                            <path d="M0 131 C52 124 55 126 91 119 S148 125 183 108 S243 115 275 104 S335 116 366 99 S424 108 458 94 S516 104 548 85 S605 96 640 72" fill="none" stroke="#78d8ba" strokeWidth="2.5" strokeDasharray="5 6" vectorEffect="non-scaling-stroke" />
-                            <circle cx="548" cy="24" r="4.5" fill="#8973f5" stroke="white" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+                            <path d={createdArea} fill="url(#chartFill)" />
+                            <path d={createdLine} fill="none" stroke="#8973f5" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+                            <path d={resolvedLine} fill="none" stroke="#78d8ba" strokeWidth="2.5" strokeDasharray="5 6" vectorEffect="non-scaling-stroke" />
+                            {weeklyActivity.length > 0 && <circle cx="640" cy={140 - (weeklyActivity[weeklyActivity.length - 1].created / chartMaximum) * 130} r="4.5" fill="#8973f5" stroke="white" strokeWidth="3" vectorEffect="non-scaling-stroke" />}
                           </svg>
-                          <div className="chart-x-labels">{chartDateLabels.map((date) => <span key={date}>{date}</span>)}</div>
+                          <div className="chart-x-labels">{weeklyActivity.map((day) => <span key={day.key}>{day.label}</span>)}</div>
                         </div>
                       </div>
                     </div>
@@ -205,13 +344,13 @@ function App() {
                       <div className="panel-heading"><div><h2>Request status</h2><p>Overview of your tickets</p></div><button className="more-button" aria-label="More status options" onClick={() => setNotice('Status summary updated.') }><MoreDots /></button></div>
                       <div className="status-content">
                         <div className="donut-wrap">
-                          <div className="donut"><div className="donut-center"><strong>{tickets.length}</strong><span>Total</span></div></div>
+                          <div className="donut" style={donutStyle(totalTickets, statusCounts)}><div className="donut-center"><strong>{totalTickets}</strong><span>Total</span></div></div>
                         </div>
                         <div className="status-legend">
-                          <StatusLegend color="purple" label="Open" value={counts.open} />
-                          <StatusLegend color="blue" label="In progress" value={counts.in_progress} />
-                          <StatusLegend color="green" label="Resolved" value={counts.resolved} />
-                          <StatusLegend color="gray" label="Closed" value={counts.closed} />
+                          <StatusLegend color="purple" label="Open" value={statusCounts.open} />
+                          <StatusLegend color="blue" label="In progress" value={statusCounts.in_progress} />
+                          <StatusLegend color="green" label="Resolved" value={statusCounts.resolved} />
+                          <StatusLegend color="gray" label="Closed" value={statusCounts.closed} />
                         </div>
                       </div>
                       <div className="status-footer"><ShieldCheck size={16} /><span>Everything is running smoothly</span><span className="status-live-dot" /></div>
@@ -247,7 +386,7 @@ function App() {
         </div>
       </main>
 
-      {isCreateOpen && <CreateTicketModal onClose={() => setIsCreateOpen(false)} onCreate={createTicket} />}
+      {isCreateOpen && <CreateTicketModal onClose={() => setIsCreateOpen(false)} onCreate={createTicket} isSubmitting={isSubmittingTicket} />}
       {selectedTicket && <TicketDetail ticket={selectedTicket} onClose={() => setSelectedTicket(null)} />}
     </div>
   );
@@ -300,7 +439,7 @@ function TicketList({ tickets, query, statusFilter, setStatusFilter, onSelect, o
           <thead><tr><th>REQUEST</th><th>STATUS</th><th>PRIORITY</th><th>DEPARTMENT</th><th>CREATED</th><th><span className="sr-only">Open request</span></th></tr></thead>
           <tbody>
             {tickets.length ? tickets.map((ticket) => <tr key={ticket.id} onClick={() => onSelect(ticket)} tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter') onSelect(ticket); }}>
-              <td><div className="request-cell"><div className={`request-icon request-${ticket.priority}`}><TicketIcon size={16} /></div><div className="request-copy"><strong>{ticket.title}</strong><span>{ticket.id} <i /> {ticket.createdBy}</span></div></div></td>
+              <td><div className="request-cell"><div className={`request-icon request-${ticket.priority}`}><TicketIcon size={16} /></div><div className="request-copy"><strong>{ticket.title}</strong><span>{formatTicketId(ticket.id)} <i /> {ticket.createdBy}</span></div></div></td>
               <td><StatusBadge status={ticket.status} /></td>
               <td><PriorityBadge priority={ticket.priority} /></td>
               <td><span className="department-cell">{ticket.department}</span></td>
@@ -324,7 +463,7 @@ function PriorityBadge({ priority }: { priority: Priority }) {
   return <span className={`priority-badge priority-${priority}`}><i />{priority[0].toUpperCase() + priority.slice(1)}</span>;
 }
 
-function CreateTicketModal({ onClose, onCreate }: { onClose: () => void; onCreate: (event: FormEvent<HTMLFormElement>) => void }) {
+function CreateTicketModal({ onClose, onCreate, isSubmitting }: { onClose: () => void; onCreate: (event: FormEvent<HTMLFormElement>) => void; isSubmitting: boolean }) {
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="create-title">
@@ -334,7 +473,7 @@ function CreateTicketModal({ onClose, onCreate }: { onClose: () => void; onCreat
           <label>Description<textarea name="description" placeholder="Share a few details to help us resolve this faster..." required rows={4} maxLength={1000} /></label>
           <div className="form-row"><label>Department<select name="department" defaultValue="IT">{departments.map((department) => <option key={department}>{department}</option>)}</select></label><label>Priority<select name="priority" defaultValue="medium"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label></div>
           <div className="form-note"><ShieldCheck size={15} /> Your request will only be visible to you and the support team.</div>
-          <div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary"><Plus size={16} /> Submit request</button></div>
+          <div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={isSubmitting}>Cancel</button><button type="submit" className="button button-primary" disabled={isSubmitting}><Plus size={16} /> {isSubmitting ? 'Submitting…' : 'Submit request'}</button></div>
         </form>
       </section>
     </div>
@@ -345,7 +484,7 @@ function TicketDetail({ ticket, onClose }: { ticket: Ticket; onClose: () => void
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <aside className="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="detail-title">
-        <div className="detail-top"><span className="detail-id">{ticket.id}</span><button className="icon-button" aria-label="Close ticket details" onClick={onClose}><X size={19} /></button></div>
+        <div className="detail-top"><span className="detail-id">{formatTicketId(ticket.id)}</span><button className="icon-button" aria-label="Close ticket details" onClick={onClose}><X size={19} /></button></div>
         <div className="detail-title-icon"><TicketIcon size={20} /></div>
         <h2 id="detail-title">{ticket.title}</h2>
         <p className="detail-description">{ticket.description}</p>
@@ -371,6 +510,96 @@ function KnowledgeBase({ onCreate }: { onCreate: () => void }) {
 
 function MoreDots() {
   return <span className="more-dots" aria-hidden="true"><i /><i /><i /></span>;
+}
+
+function LoadingScreen() {
+  return <main className="auth-loading"><div className="brand-mark"><Headphones size={20} /></div><span>Connecting to OpsDesk…</span></main>;
+}
+
+function LoginScreen({ initialError, onAuthenticated, onClearError }: {
+  initialError: string;
+  onAuthenticated: (session: AuthenticatedSession) => Promise<void>;
+  onClearError: () => void;
+}) {
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [department, setDepartment] = useState('IT');
+  const [formError, setFormError] = useState('');
+  const displayedError = formError || initialError;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSubmitting(true);
+    setFormError('');
+    onClearError();
+    try {
+      if (isRegistering) {
+        await registerEmployee({ name, email, password, department });
+        setIsRegistering(false);
+      }
+      await onAuthenticated(await login(email, password));
+    } catch (error) {
+      setFormError(errorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  function chooseDemoAccount(account: { email: string; password: string }) {
+    setIsRegistering(false);
+    setEmail(account.email);
+    setPassword(account.password);
+    setFormError('');
+    onClearError();
+  }
+
+  const demoAccounts = import.meta.env.DEV ? [
+    { label: 'Employee', email: 'employee@acmobility.test', password: 'EmployeePass123!' },
+    { label: 'Support', email: 'support@acmobility.test', password: 'SupportPass123!' },
+    { label: 'Admin', email: 'admin@acmobility.test', password: 'AdminPass123!' },
+  ] : [];
+
+  return (
+    <main className="auth-shell">
+      <section className="auth-story">
+        <div className="auth-brand"><div className="brand-mark"><Headphones size={21} strokeWidth={2.5} /></div><span>ops<span>desk</span></span></div>
+        <div className="auth-story-copy">
+          <span className="auth-kicker"><i /> AC MOBILITY · INTERNAL SUPPORT</span>
+          <h1>Work moves better when support just works.</h1>
+          <p>One place to get help, track requests, and get back to what matters.</p>
+          <div className="auth-benefits">
+            <div><span><Check size={15} /></span><p><strong>One simple place to ask</strong><small>Get help from the right team without the runaround.</small></p></div>
+            <div><span><Activity size={15} /></span><p><strong>Know where things stand</strong><small>Follow every request from open to resolved.</small></p></div>
+            <div><span><ShieldCheck size={15} /></span><p><strong>Your requests stay yours</strong><small>Private, role-based access for your workspace.</small></p></div>
+          </div>
+        </div>
+        <div className="auth-story-foot"><span>Thoughtful support. Clear answers.</span><span>OpsDesk · 2026</span></div>
+        <div className="auth-orbit auth-orbit-one" /><div className="auth-orbit auth-orbit-two" />
+      </section>
+      <section className="auth-panel">
+        <div className="auth-panel-inner">
+          <div className="auth-mobile-brand"><div className="brand-mark"><Headphones size={19} /></div><span>ops<span>desk</span></span></div>
+          <div className="auth-form-heading"><div className="auth-form-icon"><Sparkles size={19} /></div><h2>{isRegistering ? 'Create your account' : 'Welcome back'}</h2><p>{isRegistering ? 'Get started with your OpsDesk support workspace.' : 'Sign in to your support workspace to continue.'}</p></div>
+          {displayedError && <div className="auth-error" role="alert">{displayedError}</div>}
+          <form className="auth-form" onSubmit={submit}>
+            {isRegistering && <>
+              <label>Full name<input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={120} placeholder="Your name" /></label>
+              <label>Department<select value={department} onChange={(event) => setDepartment(event.target.value)}>{departments.map((item) => <option key={item}>{item}</option>)}</select></label>
+            </>}
+            <label>Email address<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required placeholder="you@company.com" /></label>
+            <label>Password<input type="password" autoComplete={isRegistering ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} required minLength={isRegistering ? 6 : undefined} placeholder={isRegistering ? 'At least 6 characters' : 'Enter your password'} /></label>
+            <button type="submit" className="button button-primary auth-submit" disabled={isSubmitting}>{isSubmitting ? 'Please wait…' : isRegistering ? 'Create account' : 'Sign in'} <ArrowRight size={16} /></button>
+          </form>
+          <div className="auth-switch">{isRegistering ? 'Already have an account?' : 'New to OpsDesk?'} <button onClick={() => { setIsRegistering(!isRegistering); setFormError(''); onClearError(); }}>{isRegistering ? 'Sign in' : 'Create an account'}</button></div>
+          {demoAccounts.length > 0 && <div className="demo-access"><div className="demo-divider"><span>OR USE A DUMMY DEMO ACCOUNT</span></div><div className="demo-account-list">{demoAccounts.map((account) => <button key={account.email} onClick={() => chooseDemoAccount(account)}>{account.label}<ArrowRight size={13} /></button>)}</div></div>}
+          <p className="auth-privacy"><ShieldCheck size={14} /> Demo credentials and sample records only</p>
+        </div>
+      </section>
+    </main>
+  );
 }
 
 export default App;

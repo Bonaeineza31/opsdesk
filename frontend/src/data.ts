@@ -3,6 +3,7 @@ export type Priority = 'low' | 'medium' | 'high' | 'critical';
 
 export interface Ticket {
   id: string;
+  recordId?: number | string;
   title: string;
   description: string;
   department: string;
@@ -11,6 +12,7 @@ export interface Ticket {
   createdBy: string;
   assignee: string | null;
   createdAt: string;
+  updatedAt?: string;
 }
 
 function sampleDate(daysAgo: number, hour: number): string {
@@ -117,4 +119,34 @@ export function getTicketCounts(tickets: Ticket[]) {
 
 export function formatDate(date: string): string {
   return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(date));
+}
+
+export function formatTicketId(id: string): string {
+  if (/^OPS-/i.test(id)) return id;
+  return `OPS-${id.padStart(4, '0')}`;
+}
+
+export function getWeeklyTicketActivity(tickets: Ticket[], today = new Date()) {
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (6 - index));
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    return { key, label: new Intl.DateTimeFormat('en', { month: 'short', day: '2-digit' }).format(date), created: 0, resolved: 0 };
+  });
+  const byDay = new Map(days.map((day) => [day.key, day]));
+  const keyFor = (value: string) => {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  };
+
+  for (const ticket of tickets) {
+    const createdDay = byDay.get(keyFor(ticket.createdAt));
+    if (createdDay) createdDay.created += 1;
+    if (ticket.status === 'resolved' || ticket.status === 'closed') {
+      const resolvedDay = byDay.get(keyFor(ticket.updatedAt ?? ticket.createdAt));
+      if (resolvedDay) resolvedDay.resolved += 1;
+    }
+  }
+
+  return days;
 }
