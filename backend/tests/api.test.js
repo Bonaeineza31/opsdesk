@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createMemoryStore } = require("../src/db/memoryStore");
-const { seedDefaultUsers, seedSampleTickets, seedDatabase } = require("../src/db/seed");
+const { seedDefaultUsers, seedDatabase } = require("../src/db/seed");
 const { createApp } = require("../src/app");
 
 const TEST_CONFIG = {
@@ -12,14 +12,10 @@ const TEST_CONFIG = {
   corsOrigin: "*",
 };
 
-async function startTestApp({ withSampleTickets = false } = {}) {
+async function startTestApp() {
   const store = createMemoryStore();
   await store.init();
-  if (withSampleTickets) {
-    await seedDatabase(store);
-  } else {
-    await seedDefaultUsers(store);
-  }
+  await seedDefaultUsers(store);
 
   const app = createApp({ store, config: TEST_CONFIG });
   const server = await new Promise((resolve) => {
@@ -430,16 +426,14 @@ test("dashboard summary enforces RBAC and computes accurate counts", async () =>
   }
 });
 
-test("seedSampleTickets inserts sample tickets idempotently", async () => {
-  const ctx = await startTestApp({ withSampleTickets: true });
+test("seedDatabase creates no demo tickets and remains idempotent", async () => {
+  const ctx = await startTestApp();
   try {
-    const initialTickets = await ctx.store.listTickets();
-    assert.equal(initialTickets.length, 5);
+    await seedDatabase(ctx.store);
+    assert.equal((await ctx.store.listTickets()).length, 0);
 
-    // Calling seedSampleTickets again must not duplicate rows
-    await seedSampleTickets(ctx.store);
-    const afterReseed = await ctx.store.listTickets();
-    assert.equal(afterReseed.length, 5);
+    await seedDatabase(ctx.store);
+    assert.equal((await ctx.store.listTickets()).length, 0);
   } finally {
     await ctx.close();
   }
