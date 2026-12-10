@@ -137,6 +137,18 @@ export async function getDashboardSummary(token: string): Promise<DashboardSumma
   return request<DashboardSummary>('/api/dashboard/summary', { token });
 }
 
+export async function updateUserProfile(
+  token: string,
+  input: { name: string; department: string },
+): Promise<ApiUser> {
+  const result = await request<{ user: ApiUser }>('/api/users/me', {
+    token,
+    method: 'PATCH',
+    body: input,
+  });
+  return result.user;
+}
+
 export function mapApiTicket(ticket: ApiTicket, currentUser: ApiUser, users: ApiUser[] = []): Ticket {
   const userById = new Map(users.map((user) => [String(user.id), user.name]));
   const createdBy =
@@ -149,6 +161,7 @@ export function mapApiTicket(ticket: ApiTicket, currentUser: ApiUser, users: Api
   return {
     id: formatTicketId(String(ticket.id)),
     recordId: ticket.id,
+    createdById: ticket.created_by,
     title: ticket.title,
     description: ticket.description,
     department: ticket.department,
