@@ -71,3 +71,25 @@ Endpoints:
 - `.env.example` documenting required environment variables (without real secrets).
 - `docs/DEPLOYMENT.md` explaining how to deploy and connect the frontend (Vercel) and backend (Render), including live URLs.
 - Substantive `npm test` suite.
+
+---
+
+## Running Acceptance Tests Locally (Python)
+
+To install the Python packages required by the automated acceptance test suite (`tests/acceptance/requirements.txt`) and test locally before pushing:
+
+```bash
+# 1. Create and activate a virtual environment
+python -m venv .venv
+# Linux / macOS:
+source .venv/bin/activate
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
+
+# 2. Install acceptance test packages
+pip install -r tests/acceptance/requirements.txt
+
+# 3. Start your Node.js server in another terminal (npm start), then run:
+pytest tests/acceptance -v
+```
+
