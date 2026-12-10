@@ -548,20 +548,6 @@ function LoginScreen({ initialError, onAuthenticated, onClearError }: {
     }
   }
 
-  function chooseDemoAccount(account: { email: string; password: string }) {
-    setIsRegistering(false);
-    setEmail(account.email);
-    setPassword(account.password);
-    setFormError('');
-    onClearError();
-  }
-
-  const demoAccounts = import.meta.env.DEV ? [
-    { label: 'Employee', email: 'employee@acmobility.test', password: 'EmployeePass123!' },
-    { label: 'Support', email: 'support@acmobility.test', password: 'SupportPass123!' },
-    { label: 'Admin', email: 'admin@acmobility.test', password: 'AdminPass123!' },
-  ] : [];
-
   return (
     <main className="auth-shell">
       <section className="auth-story">
@@ -594,8 +580,7 @@ function LoginScreen({ initialError, onAuthenticated, onClearError }: {
             <button type="submit" className="button button-primary auth-submit" disabled={isSubmitting}>{isSubmitting ? 'Please wait…' : isRegistering ? 'Create account' : 'Sign in'} <ArrowRight size={16} /></button>
           </form>
           <div className="auth-switch">{isRegistering ? 'Already have an account?' : 'New to OpsDesk?'} <button onClick={() => { setIsRegistering(!isRegistering); setFormError(''); onClearError(); }}>{isRegistering ? 'Sign in' : 'Create an account'}</button></div>
-          {demoAccounts.length > 0 && <div className="demo-access"><div className="demo-divider"><span>OR USE A DUMMY DEMO ACCOUNT</span></div><div className="demo-account-list">{demoAccounts.map((account) => <button key={account.email} onClick={() => chooseDemoAccount(account)}>{account.label}<ArrowRight size={13} /></button>)}</div></div>}
-          <p className="auth-privacy"><ShieldCheck size={14} /> Demo credentials and sample records only</p>
+          <p className="auth-privacy"><ShieldCheck size={14} /> Your account details are protected.</p>
         </div>
       </section>
     </main>

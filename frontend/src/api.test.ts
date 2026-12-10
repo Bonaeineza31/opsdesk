@@ -111,4 +111,15 @@ describe('OpsDesk API adapter', () => {
 
     await expect(getCurrentUser('bad-token')).rejects.toThrow('Invalid email or password');
   });
+
+  it('explains when the backend is unavailable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('Bad Gateway', { status: 502 })),
+    );
+
+    await expect(getCurrentUser('test-token')).rejects.toThrow(
+      'The OpsDesk API is unavailable (HTTP 502). Check that the backend is running.',
+    );
+  });
 });

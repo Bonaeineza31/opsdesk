@@ -6,19 +6,21 @@ the Render and Vercel URLs created for your deployment.
 
 ## Run locally
 
-1. Start the API:
+1. In a terminal, start the API:
 
    ```sh
    cd backend
    npm ci
+   npm run db:setup
    npm start
    ```
 
-   Without PostgreSQL environment variables, the API uses its in-memory store and
-   seeds dummy users and tickets on startup. For persistent local data, configure
-   PostgreSQL using `backend/.env.example`.
+   Configure PostgreSQL in `backend/.env` before running `npm run db:setup`.
+   The API creates the required test accounts at startup, but does not create
+   sample tickets. `GET http://localhost:8080/health` should return
+   `{"status":"ok"}`.
 
-2. In another terminal, start the frontend:
+2. Keep the API running. In a second terminal, start the frontend:
 
    ```sh
    cd frontend
@@ -26,8 +28,9 @@ the Render and Vercel URLs created for your deployment.
    npm run dev
    ```
 
-   Vite proxies `/api` and `/health` to `http://127.0.0.1:8080`. The demo login
-   buttons use the seeded dummy accounts; all records are sample data.
+   Vite proxies `/api` and `/health` to `http://127.0.0.1:8080`. If account
+   creation reports HTTP 502, the API is not reachable; make sure the first
+   terminal still shows the backend listening on port 8080.
 
 ## Deploy the API to Render
 
