@@ -1,0 +1,218 @@
+const fs = require("fs");
+const path = require("path");
+const { DEPARTMENTS, PRIORITIES, STATUSES } = require("../config/constants");
+const { sanitizeUser } = require("../utils/password");
+
+function createPostgresStore(pool) {
+  return {
+    type: "postgres",
+
+    async init() {
+      const { rows } = await pool.query(`
+        SELECT
+          to_regclass('public.users') AS users_table,
+          to_regclass('public.tickets') AS tickets_table
+      `);
+      const status = rows[0] || {};
+      const missingTables = [];
+      if (!status.users_table) missingTables.push("users");
+      if (!status.tickets_table) missingTables.push("tickets");
+
+      if (missingTables.length > 0) {
+        console.log(
+          `[db] Missing table(s): ${missingTables.join(", ")}. Running schema setup script...`
+        );
+        const schemaPath = path.join(__dirname, "schema.sql");
+        const sql = fs.readFileSync(schemaPath, "utf8");
+        await pool.query(sql);
+        console.log("[db] PostgreSQL tables and indexes created successfully.");
+      } else {
+        console.log("[db] PostgreSQL tables (users, tickets) already exist.");
+      }
+    },
+
+    async findUserByEmail(email) {
+      const { rows } = await pool.query(
+        "SELECT id, name, email, password_hash, role, department, created_at FROM users WHERE email = $1 LIMIT 1",
+        [email]
+      );
+      return rows[0] || null;
+    },
+
+    async findUserById(id) {
+      const { rows } = await pool.query(
+        "SELECT id, name, email, role, department, created_at FROM users WHERE id = $1 LIMIT 1",
+        [id]
+      );
+      return sanitizeUser(rows[0] || null);
+    },
+
+    async createUser({ name, email, passwordHash, role, department }) {
+      const { rows } = await pool.query(
+        `INSERT INTO users (name, email, password_hash, role, department)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, name, email, role, department, created_at`,
+        [name, email, passwordHash, role, department]
+      );
+      return sanitizeUser(rows[0]);
+    },
+
+    async listUsers() {
+      const { rows } = await pool.query(
+        "SELECT id, name, email, role, department, created_at FROM users ORDER BY id ASC"
+      );
+      return rows.map(sanitizeUser);
+    },
+
+    async updateUserRole(id, role) {
+      const { rows } = await pool.query(
+        `UPDATE users
+         SET role = $1
+         WHERE id = $2
+         RETURNING id, name, email, role, department, created_at`,
+        [role, id]
+      );
+      return sanitizeUser(rows[0] || null);
+    },
+
+    async createTicket({ title, description, department, priority, createdBy }) {
+      const { rows } = await pool.query(
+        `INSERT INTO tickets (title, description, department, priority, status, created_by, assigned_to)
+         VALUES ($1, $2, $3, $4, 'open', $5, NULL)
+         RETURNING id, title, description, department, priority, status, created_by, assigned_to, created_at, updated_at`,
+        [title, description, department, priority, createdBy]
+      );
+      return rows[0];
+    },
+
+    async listTickets({ status, priority, department, createdBy } = {}) {
+      const conditions = [];
+      const params = [];
+
+      if (status) {
+        params.push(status);
+        conditions.push(`status = $${params.length}`);
+      }
+      if (priority) {
+        params.push(priority);
+        conditions.push(`priority = $${params.length}`);
+      }
+      if (department) {
+        params.push(department);
+        conditions.push(`department = $${params.length}`);
+      }
+      if (createdBy !== undefined && createdBy !== null) {
+        params.push(createdBy);
+        conditions.push(`created_by = $${params.length}`);
+      }
+
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+      const { rows } = await pool.query(
+        `SELECT id, title, description, department, priority, status, created_by, assigned_to, created_at, updated_at
+         FROM tickets
+         ${whereClause}
+         ORDER BY created_at DESC, id DESC`,
+        params
+      );
+      return rows;
+    },
+
+    async findTicketById(id) {
+      const { rows } = await pool.query(
+        `SELECT id, title, description, department, priority, status, created_by, assigned_to, created_at, updated_at
+         FROM tickets
+         WHERE id = $1
+         LIMIT 1`,
+        [id]
+      );
+      return rows[0] || null;
+    },
+
+    async updateTicket(id, updates) {
+      const allowedFields = ["title", "description", "department", "priority", "status"];
+      const setClauses = [];
+      const params = [];
+
+      for (const field of allowedFields) {
+        if (updates[field] !== undefined) {
+          params.push(updates[field]);
+          setClauses.push(`${field} = $${params.length}`);
+        }
+      }
+
+      if (setClauses.length === 0) {
+        return this.findTicketById(id);
+      }
+
+      setClauses.push("updated_at = NOW()");
+      params.push(id);
+
+      const { rows } = await pool.query(
+        `UPDATE tickets
+         SET ${setClauses.join(", ")}
+         WHERE id = $${params.length}
+         RETURNING id, title, description, department, priority, status, created_by, assigned_to, created_at, updated_at`,
+        params
+      );
+      return rows[0] || null;
+    },
+
+    async assignTicket(id, assignedTo) {
+      const { rows } = await pool.query(
+        `UPDATE tickets
+         SET assigned_to = $1, updated_at = NOW()
+         WHERE id = $2
+         RETURNING id, title, description, department, priority, status, created_by, assigned_to, created_at, updated_at`,
+        [assignedTo, id]
+      );
+      return rows[0] || null;
+    },
+
+    async deleteTicket(id) {
+      const { rowCount } = await pool.query("DELETE FROM tickets WHERE id = $1", [id]);
+      return rowCount > 0;
+    },
+
+    async getDashboardSummary() {
+      const [statusRes, priorityRes, deptRes] = await Promise.all([
+        pool.query("SELECT status, COUNT(*)::int AS count FROM tickets GROUP BY status"),
+        pool.query("SELECT priority, COUNT(*)::int AS count FROM tickets GROUP BY priority"),
+        pool.query("SELECT department, COUNT(*)::int AS count FROM tickets GROUP BY department"),
+      ]);
+
+      const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0]));
+      for (const row of statusRes.rows) {
+        byStatus[row.status] = row.count;
+      }
+
+      const byPriority = Object.fromEntries(PRIORITIES.map((p) => [p, 0]));
+      for (const row of priorityRes.rows) {
+        byPriority[row.priority] = row.count;
+      }
+
+      const byDepartment = Object.fromEntries(DEPARTMENTS.map((d) => [d, 0]));
+      for (const row of deptRes.rows) {
+        byDepartment[row.department] = row.count;
+      }
+
+      const unresolvedTickets = byStatus.open + byStatus.in_progress;
+      const resolvedTickets = byStatus.resolved + byStatus.closed;
+      const totalTickets = unresolvedTickets + resolvedTickets;
+
+      return {
+        total_tickets: totalTickets,
+        unresolved_tickets: unresolvedTickets,
+        resolved_tickets: resolvedTickets,
+        by_status: byStatus,
+        by_priority: byPriority,
+        by_department: byDepartment,
+      };
+    },
+
+    async close() {
+      await pool.end();
+    },
+  };
+}
+
+module.exports = { createPostgresStore };

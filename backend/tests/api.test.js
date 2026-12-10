@@ -1,0 +1,446 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createMemoryStore } = require("../src/db/memoryStore");
+const { seedDefaultUsers, seedSampleTickets, seedDatabase } = require("../src/db/seed");
+const { createApp } = require("../src/app");
+
+const TEST_CONFIG = {
+  port: 0,
+  nodeEnv: "test",
+  jwtSecret: "opsdesk-unit-test-secret",
+  jwtExpiresIn: "1h",
+  corsOrigin: "*",
+};
+
+async function startTestApp({ withSampleTickets = false } = {}) {
+  const store = createMemoryStore();
+  await store.init();
+  if (withSampleTickets) {
+    await seedDatabase(store);
+  } else {
+    await seedDefaultUsers(store);
+  }
+
+  const app = createApp({ store, config: TEST_CONFIG });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  return {
+    baseUrl,
+    store,
+    async close() {
+      await new Promise((resolve) => server.close(resolve));
+      await store.close();
+    },
+  };
+}
+
+async function api(baseUrl, path, { method = "GET", token, body, headers = {} } = {}) {
+  const reqHeaders = { ...headers };
+  if (token) {
+    reqHeaders.Authorization = `Bearer ${token}`;
+  }
+  if (body !== undefined) {
+    reqHeaders["Content-Type"] = "application/json";
+  }
+
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: reqHeaders,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  const text = await res.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+
+  return { status: res.status, headers: res.headers, text, json };
+}
+
+async function login(baseUrl, email, password) {
+  const res = await api(baseUrl, "/api/auth/login", {
+    method: "POST",
+    body: { email, password },
+  });
+  assert.equal(res.status, 200, `Login failed for ${email}: ${res.text}`);
+  return res.json;
+}
+
+test("health, root, and CORS endpoints respond correctly", async () => {
+  const ctx = await startTestApp();
+  try {
+    const health = await api(ctx.baseUrl, "/health", {
+      headers: { Origin: "https://opsdesk.vercel.app" },
+    });
+    assert.equal(health.status, 200);
+    assert.deepEqual(health.json, { status: "ok" });
+    assert.equal(health.headers.get("access-control-allow-origin"), "*");
+
+    const root = await api(ctx.baseUrl, "/");
+    assert.equal(root.status, 200);
+    assert.ok(root.text.trim().length > 0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("seeded accounts login idempotently without exposing passwords", async () => {
+  const ctx = await startTestApp();
+  try {
+    // Calling seedDefaultUsers again must be idempotent
+    await seedDefaultUsers(ctx.store);
+
+    const accounts = [
+      ["admin@acmobility.test", "AdminPass123!", "admin"],
+      ["support@acmobility.test", "SupportPass123!", "support_staff"],
+      ["employee@acmobility.test", "EmployeePass123!", "employee"],
+    ];
+
+    for (const [email, password, role] of accounts) {
+      const data = await login(ctx.baseUrl, email, password);
+      assert.ok(data.token);
+      assert.equal(data.user.email, email);
+      assert.equal(data.user.role, role);
+      assert.equal("password" in data.user, false);
+      assert.equal("password_hash" in data.user, false);
+    }
+
+    const badLogin = await api(ctx.baseUrl, "/api/auth/login", {
+      method: "POST",
+      body: { email: "employee@acmobility.test", password: "WrongPassword!" },
+    });
+    assert.equal(badLogin.status, 401);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("registration enforces validation, duplicates, and employee role", async () => {
+  const ctx = await startTestApp();
+  try {
+    const register = await api(ctx.baseUrl, "/api/auth/register", {
+      method: "POST",
+      body: {
+        name: "Test Apprentice",
+        email: "newuser@acmobility.test",
+        password: "StrongPassword123!",
+        department: "Fleet",
+        role: "admin",
+      },
+    });
+    assert.equal(register.status, 201);
+    assert.equal(register.json.user.role, "employee");
+    assert.equal("password_hash" in register.json.user, false);
+
+    const dup = await api(ctx.baseUrl, "/api/auth/register", {
+      method: "POST",
+      body: {
+        name: "Test Apprentice",
+        email: "NEWUSER@acmobility.test",
+        password: "StrongPassword123!",
+        department: "Fleet",
+      },
+    });
+    assert.equal(dup.status, 409);
+
+    const shortPw = await api(ctx.baseUrl, "/api/auth/register", {
+      method: "POST",
+      body: {
+        name: "Short",
+        email: "short@acmobility.test",
+        password: "123",
+        department: "IT",
+      },
+    });
+    assert.equal(shortPw.status, 400);
+
+    const noAuthMe = await api(ctx.baseUrl, "/api/auth/me");
+    assert.equal(noAuthMe.status, 401);
+
+    const loginData = await login(ctx.baseUrl, "newuser@acmobility.test", "StrongPassword123!");
+    const me = await api(ctx.baseUrl, "/api/auth/me", { token: loginData.token });
+    assert.equal(me.status, 200);
+    assert.equal(me.json.user.email, "newuser@acmobility.test");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("ticket creation, filtering, update, assignment, and deletion", async () => {
+  const ctx = await startTestApp();
+  try {
+    const admin = await login(ctx.baseUrl, "admin@acmobility.test", "AdminPass123!");
+    const support = await login(ctx.baseUrl, "support@acmobility.test", "SupportPass123!");
+    const employee = await login(ctx.baseUrl, "employee@acmobility.test", "EmployeePass123!");
+
+    const unauthCreate = await api(ctx.baseUrl, "/api/tickets", {
+      method: "POST",
+      body: {
+        title: "No auth",
+        description: "Should fail",
+        department: "IT",
+        priority: "low",
+      },
+    });
+    assert.equal(unauthCreate.status, 401);
+
+    const invalidCreate = await api(ctx.baseUrl, "/api/tickets", {
+      method: "POST",
+      token: employee.token,
+      body: {
+        title: "Bad dept",
+        description: "Desc",
+        department: "InvalidDept",
+        priority: "urgent",
+      },
+    });
+    assert.equal(invalidCreate.status, 400);
+
+    const created = await api(ctx.baseUrl, "/api/tickets", {
+      method: "POST",
+      token: employee.token,
+      body: {
+        title: "POS terminal offline",
+        description: "Tap&Go validator unresponsive at Nyabugogo.",
+        department: "Fleet",
+        priority: "high",
+      },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.json.ticket.status, "open");
+    assert.equal(created.json.ticket.created_by, employee.user.id);
+    assert.equal(created.json.ticket.assigned_to, null);
+
+    const ticketId = created.json.ticket.id;
+
+    await api(ctx.baseUrl, "/api/tickets", {
+      method: "POST",
+      token: admin.token,
+      body: {
+        title: "Payroll access",
+        description: "Reset VPN credentials",
+        department: "Finance",
+        priority: "low",
+      },
+    });
+
+    const filtered = await api(ctx.baseUrl, "/api/tickets?department=Fleet&priority=high", {
+      token: admin.token,
+    });
+    assert.equal(filtered.status, 200);
+    assert.equal(filtered.json.tickets.length, 1);
+    assert.equal(filtered.json.tickets[0].id, ticketId);
+
+    const assignBad = await api(ctx.baseUrl, `/api/tickets/${ticketId}/assign`, {
+      method: "PATCH",
+      token: admin.token,
+      body: { assigned_to: employee.user.id },
+    });
+    assert.equal(assignBad.status, 400);
+
+    const assignOk = await api(ctx.baseUrl, `/api/tickets/${ticketId}/assign`, {
+      method: "PATCH",
+      token: support.token,
+      body: { assigned_to: support.user.id },
+    });
+    assert.equal(assignOk.status, 200);
+    assert.equal(assignOk.json.ticket.assigned_to, support.user.id);
+
+    const updateOk = await api(ctx.baseUrl, `/api/tickets/${ticketId}`, {
+      method: "PATCH",
+      token: support.token,
+      body: { status: "in_progress", priority: "critical" },
+    });
+    assert.equal(updateOk.status, 200);
+    assert.equal(updateOk.json.ticket.status, "in_progress");
+    assert.equal(updateOk.json.ticket.priority, "critical");
+
+    const delOk = await api(ctx.baseUrl, `/api/tickets/${ticketId}`, {
+      method: "DELETE",
+      token: admin.token,
+    });
+    assert.equal(delOk.status, 200);
+
+    const afterDel = await api(ctx.baseUrl, `/api/tickets/${ticketId}`, {
+      token: admin.token,
+    });
+    assert.equal(afterDel.status, 404);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("RBAC enforces employee, support_staff, and admin boundaries", async () => {
+  const ctx = await startTestApp();
+  try {
+    const admin = await login(ctx.baseUrl, "admin@acmobility.test", "AdminPass123!");
+    const support = await login(ctx.baseUrl, "support@acmobility.test", "SupportPass123!");
+    const emp1 = await login(ctx.baseUrl, "employee@acmobility.test", "EmployeePass123!");
+
+    await api(ctx.baseUrl, "/api/auth/register", {
+      method: "POST",
+      body: {
+        name: "Second Employee",
+        email: "emp2@acmobility.test",
+        password: "Password123!",
+        department: "HR",
+      },
+    });
+    const emp2 = await login(ctx.baseUrl, "emp2@acmobility.test", "Password123!");
+
+    const tEmp2 = await api(ctx.baseUrl, "/api/tickets", {
+      method: "POST",
+      token: emp2.token,
+      body: {
+        title: "Emp2 ticket",
+        description: "Private to emp2",
+        department: "HR",
+        priority: "medium",
+      },
+    });
+    const tId = tEmp2.json.ticket.id;
+
+    // Emp1 cannot view Emp2's ticket
+    const emp1List = await api(ctx.baseUrl, "/api/tickets", { token: emp1.token });
+    assert.equal(emp1List.json.tickets.some((t) => t.id === tId), false);
+    assert.equal((await api(ctx.baseUrl, `/api/tickets/${tId}`, { token: emp1.token })).status, 403);
+
+    // Employee forbidden from staff/admin endpoints
+    assert.equal((await api(ctx.baseUrl, "/api/users", { token: emp1.token })).status, 403);
+    assert.equal(
+      (
+        await api(ctx.baseUrl, `/api/tickets/${tId}`, {
+          method: "PATCH",
+          token: emp1.token,
+          body: { status: "resolved" },
+        })
+      ).status,
+      403
+    );
+    assert.equal(
+      (
+        await api(ctx.baseUrl, `/api/users/${emp2.user.id}/role`, {
+          method: "PATCH",
+          token: emp1.token,
+          body: { role: "admin" },
+        })
+      ).status,
+      403
+    );
+
+    // Support staff can list users, cannot delete tickets or change roles
+    assert.equal((await api(ctx.baseUrl, "/api/users", { token: support.token })).status, 200);
+    assert.equal(
+      (await api(ctx.baseUrl, `/api/tickets/${tId}`, { method: "DELETE", token: support.token }))
+        .status,
+      403
+    );
+    assert.equal(
+      (
+        await api(ctx.baseUrl, `/api/users/${emp2.user.id}/role`, {
+          method: "PATCH",
+          token: support.token,
+          body: { role: "support_staff" },
+        })
+      ).status,
+      403
+    );
+
+    // Admin can promote employee to support_staff
+    const promote = await api(ctx.baseUrl, `/api/users/${emp2.user.id}/role`, {
+      method: "PATCH",
+      token: admin.token,
+      body: { role: "support_staff" },
+    });
+    assert.equal(promote.status, 200);
+    assert.equal(promote.json.user.role, "support_staff");
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("dashboard summary enforces RBAC and computes accurate counts", async () => {
+  const ctx = await startTestApp();
+  try {
+    const admin = await login(ctx.baseUrl, "admin@acmobility.test", "AdminPass123!");
+    const support = await login(ctx.baseUrl, "support@acmobility.test", "SupportPass123!");
+    const employee = await login(ctx.baseUrl, "employee@acmobility.test", "EmployeePass123!");
+
+    assert.equal((await api(ctx.baseUrl, "/api/dashboard/summary")).status, 401);
+    assert.equal(
+      (await api(ctx.baseUrl, "/api/dashboard/summary", { token: employee.token })).status,
+      403
+    );
+
+    const t1 = (
+      await api(ctx.baseUrl, "/api/tickets", {
+        method: "POST",
+        token: admin.token,
+        body: { title: "T1", description: "D1", department: "IT", priority: "high" },
+      })
+    ).json.ticket;
+
+    const t2 = (
+      await api(ctx.baseUrl, "/api/tickets", {
+        method: "POST",
+        token: admin.token,
+        body: { title: "T2", description: "D2", department: "Fleet", priority: "low" },
+      })
+    ).json.ticket;
+
+    await api(ctx.baseUrl, `/api/tickets/${t1.id}`, {
+      method: "PATCH",
+      token: support.token,
+      body: { status: "in_progress" },
+    });
+    await api(ctx.baseUrl, `/api/tickets/${t2.id}`, {
+      method: "PATCH",
+      token: support.token,
+      body: { status: "resolved" },
+    });
+
+    const summaryRes = await api(ctx.baseUrl, "/api/dashboard/summary", {
+      token: support.token,
+    });
+    assert.equal(summaryRes.status, 200);
+    assert.deepEqual(summaryRes.json, {
+      total_tickets: 2,
+      unresolved_tickets: 1,
+      resolved_tickets: 1,
+      by_status: { open: 0, in_progress: 1, resolved: 1, closed: 0 },
+      by_priority: { low: 1, medium: 0, high: 1, critical: 0 },
+      by_department: {
+        IT: 1,
+        Operations: 0,
+        Fleet: 1,
+        Finance: 0,
+        HR: 0,
+        "Customer Support": 0,
+      },
+    });
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("seedSampleTickets inserts sample tickets idempotently", async () => {
+  const ctx = await startTestApp({ withSampleTickets: true });
+  try {
+    const initialTickets = await ctx.store.listTickets();
+    assert.equal(initialTickets.length, 5);
+
+    // Calling seedSampleTickets again must not duplicate rows
+    await seedSampleTickets(ctx.store);
+    const afterReseed = await ctx.store.listTickets();
+    assert.equal(afterReseed.length, 5);
+  } finally {
+    await ctx.close();
+  }
+});
