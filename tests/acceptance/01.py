@@ -5,10 +5,22 @@ import requests
 
 pytestmark = pytest.mark.challenge1
 
+BACKEND_CANDIDATES = ("", "backend", "server", "api")
+
+
+def find_backend_pkg(repo_root):
+    for sub in BACKEND_CANDIDATES:
+        candidate = (repo_root / sub / "package.json") if sub else (repo_root / "package.json")
+        if candidate.exists():
+            return candidate
+    return None
+
 
 def test_package_json_valid_with_required_scripts(repo_root):
-    pkg_path = repo_root / "package.json"
-    assert pkg_path.exists(), "Missing package.json at repository root"
+    pkg_path = find_backend_pkg(repo_root)
+    assert pkg_path is not None, (
+        "Missing backend package.json (expected at repo root, backend/, server/, or api/)"
+    )
 
     pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     scripts = pkg.get("scripts", {})

@@ -70,15 +70,36 @@ jobs:
           echo "level=$LEVEL" >> "$GITHUB_OUTPUT"
           echo "Running OpsDesk acceptance tests up to Challenge $LEVEL"
 
-      - name: Check for Node.js project (package.json)
-        id: check_pkg
+      - name: Detect Node.js backend and frontend directories
+        id: detect
         run: |
-          if [ -f "package.json" ]; then
+          BACKEND_DIR=""
+          for dir in "." "backend" "server" "api"; do
+            if [ -f "$dir/package.json" ]; then
+              BACKEND_DIR="$dir"
+              break
+            fi
+          done
+
+          FRONTEND_DIR=""
+          for dir in "frontend" "client" "web"; do
+            if [ -f "$dir/package.json" ]; then
+              FRONTEND_DIR="$dir"
+              break
+            fi
+          done
+
+          echo "frontend_dir=$FRONTEND_DIR" >> "$GITHUB_OUTPUT"
+
+          if [ -n "$BACKEND_DIR" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "backend_dir=$BACKEND_DIR" >> "$GITHUB_OUTPUT"
+            echo "Detected backend directory: $BACKEND_DIR"
+            [ -n "$FRONTEND_DIR" ] && echo "Detected frontend directory: $FRONTEND_DIR" || true
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
             if [ "${{ github.event_name }}" = "pull_request" ]; then
-              echo "::error::Missing package.json at repository root."
+              echo "::error::Missing backend package.json (checked ., backend/, server/, api/)."
               exit 1
             else
               echo "Initial repository scaffold on main — awaiting Challenge 1 PR."
@@ -86,14 +107,17 @@ jobs:
           fi
 
       - name: Set up Node.js
-        if: steps.check_pkg.outputs.ready == 'true'
+        if: steps.detect.outputs.ready == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Install dependencies and build
-        if: steps.check_pkg.outputs.ready == 'true'
+      - name: Install and build frontend (if separate frontend directory exists)
+        if: steps.detect.outputs.ready == 'true' && steps.detect.outputs.frontend_dir != ''
+        env:
+          CI: "true"
         run: |
+          cd "${{ steps.detect.outputs.frontend_dir }}"
           if [ -f "package-lock.json" ]; then
             npm ci
           else
@@ -101,35 +125,45 @@ jobs:
           fi
           npm run build --if-present
 
-      - name: Run linter if configured
-        if: steps.check_pkg.outputs.ready == 'true'
-        run: npm run lint --if-present
-
-      - name: Run apprentice team tests (npm test)
-        if: steps.check_pkg.outputs.ready == 'true'
-        run: npm test
+      - name: Install, build, and test backend
+        if: steps.detect.outputs.ready == 'true'
+        env:
+          CI: "true"
+        run: |
+          cd "${{ steps.detect.outputs.backend_dir }}"
+          if [ -f "package-lock.json" ]; then
+            npm ci
+          else
+            npm install
+          fi
+          npm run build --if-present
+          npm run lint --if-present
+          npm test
 
       - name: Set up Python for acceptance test runner
-        if: steps.check_pkg.outputs.ready == 'true'
+        if: steps.detect.outputs.ready == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install acceptance test dependencies
-        if: steps.check_pkg.outputs.ready == 'true'
+        if: steps.detect.outputs.ready == 'true'
         run: |
           python -m venv /tmp/acceptance-venv
           /tmp/acceptance-venv/bin/pip install --quiet -r tests/acceptance/requirements.txt
 
       - name: Start Node.js server and run acceptance tests
-        if: steps.check_pkg.outputs.ready == 'true'
+        if: steps.detect.outputs.ready == 'true'
         env:
           PORT: "8080"
           JWT_SECRET: "opsdesk-ci-test-secret-key"
           OPSDESK_BASE_URL: "http://127.0.0.1:8080"
         run: |
           set -e
-          npm start > /tmp/opsdesk-server.log 2>&1 &
+          (
+            cd "${{ steps.detect.outputs.backend_dir }}"
+            npm start
+          ) > /tmp/opsdesk-server.log 2>&1 &
           SERVER_PID=$!
 
           cleanup() {
@@ -170,32 +204,4 @@ jobs:
             echo "--- Server Logs ---"
             cat /tmp/opsdesk-server.log || true
             exit "$TEST_EXIT"
-          fi
-
-      - name: Verify Docker build & container health (Challenge 7+)
-        if: steps.check_pkg.outputs.ready == 'true' && fromJSON(steps.stage.outputs.level) >= 7
-        run: |
-          set -e
-          docker build -t opsdesk:ci .
-          CONTAINER_ID=$(docker run -d -p 8081:8080 -e PORT=8080 -e JWT_SECRET=opsdesk-ci-docker-secret opsdesk:ci)
-
-          cleanup_docker() {
-            docker rm -f "$CONTAINER_ID" >/dev/null 2>&1 || true
-          }
-          trap cleanup_docker EXIT
-
-          READY=false
-          for i in $(seq 1 30); do
-            if curl -fsS "http://127.0.0.1:8081/health" >/dev/null 2>&1; then
-              READY=true
-              echo "Docker container is healthy after ${i}s"
-              break
-            fi
-            sleep 1
-          done
-
-          if [ "$READY" != "true" ]; then
-            echo "::error::Docker container failed health check on port 8081."
-            docker logs "$CONTAINER_ID" || true
-            exit 1
           fi

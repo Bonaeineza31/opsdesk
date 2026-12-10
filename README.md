@@ -1,11 +1,11 @@
 # OpsDesk — Internal IT Support Ticketing System
 
-Build an internal IT support ticketing system for **AC Mobility** using **Node.js**.
+Build a full-stack internal IT support ticketing system for **AC Mobility** using **Node.js** (backend + frontend, deployed to **Render** and **Vercel**).
 
 > **Data Policy:** Use **dummy data only**. Never commit real company, employee, Tap&Go, or customer data.
 
 ## What You Choose
-You choose your own **database** (e.g., SQLite, PostgreSQL, MySQL, MongoDB), packages, project structure, and frontend UI.
+You choose your own **database** (e.g., SQLite, PostgreSQL, MySQL, MongoDB), packages, frontend framework, and project structure (`package.json` at root or separate `backend/` + `frontend/` folders).
 
 ## Repository Rules
 - **No direct pushes to `main`.** Work in feature branches and open Pull Requests.
@@ -16,7 +16,7 @@ You choose your own **database** (e.g., SQLite, PostgreSQL, MySQL, MongoDB), pac
 
 ---
 
-## Node.js Scripts (`package.json`)
+## Backend `package.json` Scripts (root or `backend/`)
 - `"start"` — start HTTP server listening on `process.env.PORT || 8080`
 - `"test"` — run your team's tests (must not be a placeholder)
 - `"build"` *(optional)* — build step if needed
@@ -27,7 +27,7 @@ You choose your own **database** (e.g., SQLite, PostgreSQL, MySQL, MongoDB), pac
 ## API & Challenge Contract
 
 ### `01` — Project Setup & Health
-- `package.json` defines `"start"` and a real `"test"` script.
+- Backend `package.json` (in `.`, `backend/`, `server/`, or `api/`) defines `"start"` and a real `"test"` script.
 - `GET /health` → `200` `{ "status": "ok" }`
 - `GET /` → `200` (non-empty response)
 
@@ -66,5 +66,8 @@ Endpoints:
 - `GET /api/dashboard/summary` (`support_staff` / `admin` only; `403` for `employee`, `401` unauthenticated) → `200`:
   `{ "total_tickets", "unresolved_tickets", "resolved_tickets", "by_status": { "open", "in_progress", "resolved", "closed" }, "by_priority": { "low", "medium", "high", "critical" }, "by_department": { ... } }`
 
-### `07` — Deployment
-- Valid `Dockerfile` at root exposing the app on `PORT` (default `8080`), `.env.example`, `docs/DEPLOYMENT.md`, and substantive `npm test` suite.
+### `07` — Deployment (Render & Vercel)
+- Enable **CORS** on the backend so the Vercel frontend can call the Render backend API.
+- `.env.example` documenting required environment variables (without real secrets).
+- `docs/DEPLOYMENT.md` explaining how to deploy and connect the frontend (Vercel) and backend (Render), including live URLs.
+- Substantive `npm test` suite.
