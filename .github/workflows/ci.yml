@@ -1,0 +1,201 @@
+name: OpsDesk Acceptance CI
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      active_challenge:
+        description: "Override ACTIVE_CHALLENGE (1-7)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  protected-files-guard:
+    name: Protected Files Guard
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR with full base history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify apprentices did not modify protected challenge files
+        run: |
+          if [ "${{ github.actor }}" = "${{ github.repository_owner }}" ]; then
+            echo "Repository owner PR detected; skipping protected files restriction."
+            exit 0
+          fi
+
+          git fetch origin "${{ github.base_ref }}" --depth=1
+          CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          PROTECTED_REGEX='^(\.github/|tests/acceptance/|README\.md$)'
+          VIOLATIONS=$(echo "$CHANGED" | grep -E "$PROTECTED_REGEX" || true)
+          if [ -n "$VIOLATIONS" ]; then
+            echo "::error::Pull requests cannot modify protected challenge files:"
+            echo "$VIOLATIONS"
+            exit 1
+          fi
+
+  acceptance-tests:
+    name: Automated Acceptance Tests
+    needs: [ protected-files-guard ]
+    if: always() && (github.event_name != 'pull_request' || needs.protected-files-guard.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine active challenge level
+        id: stage
+        run: |
+          LEVEL="${{ github.event.inputs.active_challenge }}"
+          if [ -z "$LEVEL" ]; then
+            LEVEL="${{ vars.ACTIVE_CHALLENGE }}"
+          fi
+          if [ -z "$LEVEL" ] && [ -f ".github/ACTIVE_CHALLENGE" ]; then
+            LEVEL=$(tr -d '[:space:]' < .github/ACTIVE_CHALLENGE)
+          fi
+          LEVEL="${LEVEL:-1}"
+          echo "ACTIVE_CHALLENGE=$LEVEL" >> "$GITHUB_ENV"
+          echo "level=$LEVEL" >> "$GITHUB_OUTPUT"
+          echo "Running OpsDesk acceptance tests up to Challenge $LEVEL"
+
+      - name: Check for Node.js project (package.json)
+        id: check_pkg
+        run: |
+          if [ -f "package.json" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              echo "::error::Missing package.json at repository root."
+              exit 1
+            else
+              echo "Initial repository scaffold on main — awaiting Challenge 1 PR."
+            fi
+          fi
+
+      - name: Set up Node.js
+        if: steps.check_pkg.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies and build
+        if: steps.check_pkg.outputs.ready == 'true'
+        run: |
+          if [ -f "package-lock.json" ]; then
+            npm ci
+          else
+            npm install
+          fi
+          npm run build --if-present
+
+      - name: Run linter if configured
+        if: steps.check_pkg.outputs.ready == 'true'
+        run: npm run lint --if-present
+
+      - name: Run apprentice team tests (npm test)
+        if: steps.check_pkg.outputs.ready == 'true'
+        run: npm test
+
+      - name: Set up Python for acceptance test runner
+        if: steps.check_pkg.outputs.ready == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install acceptance test dependencies
+        if: steps.check_pkg.outputs.ready == 'true'
+        run: |
+          python -m venv /tmp/acceptance-venv
+          /tmp/acceptance-venv/bin/pip install --quiet -r tests/acceptance/requirements.txt
+
+      - name: Start Node.js server and run acceptance tests
+        if: steps.check_pkg.outputs.ready == 'true'
+        env:
+          PORT: "8080"
+          JWT_SECRET: "opsdesk-ci-test-secret-key"
+          OPSDESK_BASE_URL: "http://127.0.0.1:8080"
+        run: |
+          set -e
+          npm start > /tmp/opsdesk-server.log 2>&1 &
+          SERVER_PID=$!
+
+          cleanup() {
+            kill "$SERVER_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          echo "Waiting for http://127.0.0.1:8080/health ..."
+          READY=false
+          for i in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:8080/health" >/dev/null 2>&1; then
+              READY=true
+              echo "Server is healthy after ${i}s"
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "::error::Node.js server exited prematurely!"
+              cat /tmp/opsdesk-server.log || true
+              exit 1
+            fi
+            sleep 1
+          done
+
+          if [ "$READY" != "true" ]; then
+            echo "::error::Server did not become healthy within 30 seconds."
+            cat /tmp/opsdesk-server.log || true
+            exit 1
+          fi
+
+          TEST_EXIT=0
+          /tmp/acceptance-venv/bin/pytest tests/acceptance -v --tb=short --junitxml=/tmp/acceptance-results.xml || TEST_EXIT=$?
+
+          if [ -f /tmp/acceptance-results.xml ]; then
+            /tmp/acceptance-venv/bin/python tests/acceptance/scorecard.py /tmp/acceptance-results.xml || true
+          fi
+
+          if [ "$TEST_EXIT" -ne 0 ]; then
+            echo "--- Server Logs ---"
+            cat /tmp/opsdesk-server.log || true
+            exit "$TEST_EXIT"
+          fi
+
+      - name: Verify Docker build & container health (Challenge 7+)
+        if: steps.check_pkg.outputs.ready == 'true' && fromJSON(steps.stage.outputs.level) >= 7
+        run: |
+          set -e
+          docker build -t opsdesk:ci .
+          CONTAINER_ID=$(docker run -d -p 8081:8080 -e PORT=8080 -e JWT_SECRET=opsdesk-ci-docker-secret opsdesk:ci)
+
+          cleanup_docker() {
+            docker rm -f "$CONTAINER_ID" >/dev/null 2>&1 || true
+          }
+          trap cleanup_docker EXIT
+
+          READY=false
+          for i in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:8081/health" >/dev/null 2>&1; then
+              READY=true
+              echo "Docker container is healthy after ${i}s"
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$READY" != "true" ]; then
+            echo "::error::Docker container failed health check on port 8081."
+            docker logs "$CONTAINER_ID" || true
+            exit 1
+          fi

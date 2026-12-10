@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+coverage/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+.env
+.env.*
+!.env.example
+.pytest_cache/
+__pycache__/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
