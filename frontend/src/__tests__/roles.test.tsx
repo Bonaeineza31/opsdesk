@@ -33,6 +33,7 @@ function mockApi(role: 'employee' | 'support_staff' | 'admin') {
     }
     if (input === '/api/tickets/2' && method === 'DELETE') return json({ message: 'Ticket deleted' });
     if (input === '/api/users/99' && method === 'DELETE') return json({ message: 'User deleted' });
+    if (input === '/api/departments/Legal' && method === 'DELETE') return json({ departments: ['IT'] });
     if (input === '/api/departments' && method === 'POST') return json({ department: 'Legal', departments: ['IT', 'Legal'] }, 201);
     return json({ error: 'Unexpected request' }, 404);
   });
@@ -135,5 +136,24 @@ describe('role-based screens', () => {
     fireEvent.change(await screen.findByLabelText('Department name'), { target: { value: 'Legal' } });
     fireEvent.click(screen.getByRole('button', { name: /Add department/ }));
     await waitFor(() => expect(calls).toContainEqual({ url: '/api/departments', method: 'POST' }));
+  });
+
+  it('only offers departments that admins have stored, and lets admins remove one', async () => {
+    const { calls } = mockApi('admin');
+    render(<App />);
+    await screen.findByText(/Good morning, Test/);
+
+    // "Legal" comes from the API list; there is no built-in list to fall back on.
+    fireEvent.click(screen.getAllByRole('button', { name: /New ticket/ })[0]);
+    const dialog = await screen.findByRole('dialog');
+    const options = within(within(dialog).getByLabelText('Department')).getAllByRole('option').map((option) => option.textContent);
+    expect(options).toEqual(['IT', 'Legal']);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Administration' })).getByRole('button', { name: 'Departments' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Legal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(calls).toContainEqual({ url: '/api/departments/Legal', method: 'DELETE' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Legal' })).toBeNull());
   });
 });

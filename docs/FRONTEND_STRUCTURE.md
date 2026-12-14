@@ -44,7 +44,7 @@ layout and the active page together.
 
 The UI enforces this with `policies/permissions.ts`. On the API, admin-only endpoints are
 `POST/GET/PATCH/DELETE /api/users`, `POST /api/departments` and `DELETE /api/tickets/:id`.
-`GET /api/departments` is public so the sign-up form can use it.
+`GET /api/departments` is public so the sign-up form can use it. Departments come only from the database (no list is built into the frontend); admins add and remove them with `POST` and `DELETE /api/departments`.
 
 Note: the API still lets support staff update and assign tickets (`PATCH /api/tickets/:id`),
 because the acceptance tests in `tests/acceptance/` require it. The support UI simply does not

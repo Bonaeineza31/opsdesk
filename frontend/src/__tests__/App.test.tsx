@@ -61,6 +61,9 @@ describe('dashboard tools', () => {
       if (input === '/api/tickets') {
         return new Response(JSON.stringify({ tickets: [ticket] }), { status: 200 });
       }
+      if (input === '/api/departments') {
+        return new Response(JSON.stringify({ departments: ['Operations', 'Finance'] }), { status: 200 });
+      }
       if (input === '/api/users/me' && init?.method === 'PATCH') {
         return new Response(JSON.stringify({
           user: { ...employee, name: 'Updated Employee', department: 'Finance' },

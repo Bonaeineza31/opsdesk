@@ -38,3 +38,5 @@ tbody tr.static-row:hover { background: transparent; }
 @media (max-width: 680px) {
   .row-actions { justify-content: flex-start; }
 }
+
+.department-meta { display: flex; align-items: center; gap: 12px; }

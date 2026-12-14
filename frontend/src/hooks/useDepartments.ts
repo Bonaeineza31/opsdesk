@@ -1,23 +1,37 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DEFAULT_DEPARTMENTS } from '../models';
-import { createDepartment, listDepartments } from '../services';
+import { createDepartment, deleteDepartment, listDepartments } from '../services';
+import { errorMessage } from '../utils';
 
-/** The list of departments shown in forms. Falls back to the defaults if the API can't be reached. */
+/**
+ * The departments admins have created. This is the only source – there is no built-in list –
+ * so forms show exactly what is stored on the server.
+ */
 export function useDepartments() {
-  const [departments, setDepartments] = useState<string[]>(DEFAULT_DEPARTMENTS);
+  const [departments, setDepartments] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
-    listDepartments()
-      .then((names) => { if (!cancelled && names.length) setDepartments(names); })
-      .catch(() => undefined);
-    return () => { cancelled = true; };
+  const reload = useCallback(async () => {
+    setIsLoading(true);
+    setError('');
+    try {
+      setDepartments(await listDepartments());
+    } catch (loadError) {
+      setError(errorMessage(loadError));
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => { void reload(); }, [reload]);
 
   const addDepartment = useCallback(async (token: string, name: string) => {
-    const next = await createDepartment(token, name);
-    setDepartments(next);
+    setDepartments(await createDepartment(token, name));
   }, []);
 
-  return { departments, addDepartment };
+  const removeDepartment = useCallback(async (token: string, name: string) => {
+    setDepartments(await deleteDepartment(token, name));
+  }, []);
+
+  return { departments, isLoading, error, reload, addDepartment, removeDepartment };
 }

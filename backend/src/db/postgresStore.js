@@ -11,9 +11,11 @@ function createPostgresStore(pool) {
       const { rows } = await pool.query(`
         SELECT
           to_regclass('public.users') AS users_table,
-          to_regclass('public.tickets') AS tickets_table
+          to_regclass('public.tickets') AS tickets_table,
+          to_regclass('public.departments') AS departments_table
       `);
       const status = rows[0] || {};
+      const departmentsAreNew = !status.departments_table;
       const missingTables = [];
       if (!status.users_table) missingTables.push("users");
       if (!status.tickets_table) missingTables.push("tickets");
@@ -38,10 +40,14 @@ function createPostgresStore(pool) {
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `);
-      await pool.query(
-        "INSERT INTO departments (name) SELECT unnest($1::text[]) ON CONFLICT (name) DO NOTHING",
-        [DEPARTMENTS]
-      );
+      // Seed the starter departments only the first time the table is created, so
+      // departments an admin removes later don't come back on restart.
+      if (departmentsAreNew) {
+        await pool.query(
+          "INSERT INTO departments (name) SELECT unnest($1::text[]) ON CONFLICT (name) DO NOTHING",
+          [DEPARTMENTS]
+        );
+      }
       await pool.query("ALTER TABLE tickets DROP CONSTRAINT IF EXISTS tickets_department_check");
     },
 
@@ -84,7 +90,12 @@ function createPostgresStore(pool) {
       return rows[0].name;
     },
 
-    async updateUser(id, { name, email, role, department, passwordHash }) {
+    async deleteDepartment(name) {
+      const { rowCount } = await pool.query("DELETE FROM departments WHERE name = $1", [name]);
+      return rowCount > 0;
+    },
+
+    async updateUser(id,{ name, email, role, department, passwordHash }) {
       const fields = { name, email, role, department, password_hash: passwordHash };
       const setClauses = [];
       const params = [];

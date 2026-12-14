@@ -62,7 +62,7 @@ export function UserFormModal({ user, departments, isSelf = false, onClose, onSu
           <label>{isEdit ? 'New password' : 'Password'}<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required={!isEdit} minLength={6} placeholder={isEdit ? 'Leave blank to keep the current password' : 'At least 6 characters'} autoComplete="new-password" /></label>
           <div className="form-row">
             <label>Role<select value={role} onChange={(event) => setRole(event.target.value as UserRole)} disabled={isSelf}>{ROLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-            <label>Department<select value={department} onChange={(event) => setDepartment(event.target.value)}>{departmentOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label>Department<select value={department} onChange={(event) => setDepartment(event.target.value)} required disabled={!departmentOptions.length}>{departmentOptions.length ? departmentOptions.map((item) => <option key={item}>{item}</option>) : <option value="">Add a department first</option>}</select></label>
           </div>
           <div className="modal-actions">
             <button type="button" className="button button-quiet" onClick={onClose} disabled={isSaving}>Cancel</button>

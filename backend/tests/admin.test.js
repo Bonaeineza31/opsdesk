@@ -82,6 +82,26 @@ test("admin can add departments; everyone can list them; others cannot add", asy
     });
     assert.equal(duplicate.status, 409);
 
+    // Only admins can remove one, and removed departments stop being accepted.
+    const deniedDelete = await call(ctx.baseUrl, "/api/departments/Legal", {
+      method: "DELETE",
+      token: support.token,
+    });
+    assert.equal(deniedDelete.status, 403);
+    const removed = await call(ctx.baseUrl, "/api/departments/HR", { method: "DELETE", token: admin.token });
+    assert.equal(removed.status, 200);
+    assert.ok(!removed.json.departments.includes("HR"));
+    assert.equal(
+      (await call(ctx.baseUrl, "/api/departments/HR", { method: "DELETE", token: admin.token })).status,
+      404
+    );
+    const hrTicket = await call(ctx.baseUrl, "/api/tickets", {
+      method: "POST",
+      token: employee.token,
+      body: { title: "Payroll", description: "Query", department: "HR", priority: "low" },
+    });
+    assert.equal(hrTicket.status, 400);
+
     // New departments are accepted by ticket creation.
     const ticket = await call(ctx.baseUrl, "/api/tickets", {
       method: "POST",

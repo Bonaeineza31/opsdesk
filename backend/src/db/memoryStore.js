@@ -57,7 +57,14 @@ function createMemoryStore() {
       return name;
     },
 
-    async updateUser(id, { name, email, role, department, passwordHash }) {
+    async deleteDepartment(name) {
+      const index = departments.indexOf(name);
+      if (index === -1) return false;
+      departments.splice(index, 1);
+      return true;
+    },
+
+    async updateUser(id,{ name, email, role, department, passwordHash }) {
       const user = users.find((u) => u.id === id);
       if (!user) return null;
       if (email !== undefined && users.some((u) => u.id !== id && u.email === email)) {

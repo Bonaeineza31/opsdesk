@@ -37,6 +37,20 @@ function createDepartmentsRouter({ store, authenticate, requireRole }) {
     }
   });
 
+  // Only admins can remove departments. Existing tickets and users keep their department text.
+  router.delete("/:name", authenticate, requireRole("admin"), async (req, res, next) => {
+    try {
+      const deleted = await store.deleteDepartment(req.params.name);
+      if (!deleted) {
+        return res.status(404).json({ error: "Department not found" });
+      }
+      const departments = await store.listDepartments();
+      return res.status(200).json({ departments });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   return router;
 }
 

@@ -15,7 +15,8 @@ export function LoginPage({ initialError, departments, onAuthenticated, onClearE
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const [department, setDepartment] = useState('IT');
+  const [chosenDepartment, setDepartment] = useState('');
+  const department = chosenDepartment && departments.includes(chosenDepartment) ? chosenDepartment : departments[0] ?? '';
   const [formError, setFormError] = useState('');
   const displayedError = formError || initialError;
 
@@ -62,7 +63,7 @@ export function LoginPage({ initialError, departments, onAuthenticated, onClearE
           <form className="auth-form" onSubmit={submit}>
             {isRegistering && <>
               <label>Full name<input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={120} placeholder="Your name" /></label>
-              <label>Department<select value={department} onChange={(event) => setDepartment(event.target.value)}>{departments.map((item) => <option key={item}>{item}</option>)}</select></label>
+              <label>Department<select value={department} onChange={(event) => setDepartment(event.target.value)} required disabled={!departments.length}>{departments.length ? departments.map((item) => <option key={item}>{item}</option>) : <option value="">No departments available</option>}</select></label>
             </>}
             <label>Email address<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required placeholder="you@company.com" /></label>
             <label>Password<input type="password" autoComplete={isRegistering ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} required minLength={isRegistering ? 6 : undefined} placeholder={isRegistering ? 'At least 6 characters' : 'Enter your password'} /></label>

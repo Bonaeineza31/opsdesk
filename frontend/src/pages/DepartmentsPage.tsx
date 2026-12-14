@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Building2, Plus } from 'lucide-react';
+import { Building2, Plus, Trash2 } from 'lucide-react';
+import { ConfirmButton } from '../components/common/ConfirmButton';
 import { PageHeader } from '../components/common/PageHeader';
 import type { Ticket } from '../models';
 import { errorMessage } from '../utils';
@@ -8,11 +9,12 @@ interface DepartmentsPageProps {
   departments: string[];
   tickets: Ticket[];
   onAdd: (name: string) => Promise<void>;
+  onRemove: (name: string) => Promise<void>;
   onNotice: (message: string) => void;
 }
 
 /** Admin-only: see the departments and add new ones. */
-export function DepartmentsPage({ departments, tickets, onAdd, onNotice }: DepartmentsPageProps) {
+export function DepartmentsPage({ departments, tickets, onAdd, onRemove, onNotice }: DepartmentsPageProps) {
   const [name, setName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -29,6 +31,15 @@ export function DepartmentsPage({ departments, tickets, onAdd, onNotice }: Depar
       setError(errorMessage(addError));
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  async function remove(department: string) {
+    try {
+      await onRemove(department);
+      onNotice(`Department “${department}” removed.`);
+    } catch (removeError) {
+      onNotice(errorMessage(removeError));
     }
   }
 
@@ -56,11 +67,21 @@ export function DepartmentsPage({ departments, tickets, onAdd, onNotice }: Depar
             <span className="settings-icon"><Building2 size={18} /></span>
             <div><h2>All departments</h2><p>{departments.length} in this workspace</p></div>
           </div>
-          <ul className="department-list">
-            {departments.map((department) => (
-              <li key={department}><span>{department}</span><small>{ticketCount(department)} request{ticketCount(department) === 1 ? '' : 's'}</small></li>
-            ))}
-          </ul>
+          {departments.length ? (
+            <ul className="department-list">
+              {departments.map((department) => (
+                <li key={department}>
+                  <span>{department}</span>
+                  <span className="department-meta">
+                    <small>{ticketCount(department)} request{ticketCount(department) === 1 ? '' : 's'}</small>
+                    <ConfirmButton className="action-button action-button--danger" ariaLabel={`Remove ${department}`} confirmLabel="Remove" onConfirm={() => remove(department)}><Trash2 size={14} /> Remove</ConfirmButton>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="hover-card-empty">No departments yet. Add the first one to make it available in forms.</p>
+          )}
         </section>
       </div>
     </section>

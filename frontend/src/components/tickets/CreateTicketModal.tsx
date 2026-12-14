@@ -30,11 +30,12 @@ export function CreateTicketModal({ departments, isSubmitting, onClose, onCreate
           <label>Request title<input name="title" placeholder="e.g. Can't access my email" required maxLength={100} /></label>
           <label>Description<textarea name="description" placeholder="Share a few details to help us resolve this faster..." required rows={4} maxLength={1000} /></label>
           <div className="form-row">
-            <label>Department<select name="department" defaultValue={departments.includes('IT') ? 'IT' : departments[0]}>{departments.map((department) => <option key={department}>{department}</option>)}</select></label>
+            <label>Department<select name="department" defaultValue={departments[0]} required disabled={!departments.length}>{departments.length ? departments.map((department) => <option key={department}>{department}</option>) : <option value="">No departments yet</option>}</select></label>
             <label>Priority<select name="priority" defaultValue="medium"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
           </div>
+          {!departments.length && <div className="auth-error" role="alert">No departments have been set up yet. Ask an admin to add one before creating a request.</div>}
           <div className="form-note"><ShieldCheck size={15} /> Your request will only be visible to you and the support team.</div>
-          <div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={isSubmitting}>Cancel</button><button type="submit" className="button button-primary" disabled={isSubmitting}><Plus size={16} /> {isSubmitting ? 'Submitting…' : 'Submit request'}</button></div>
+          <div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={isSubmitting}>Cancel</button><button type="submit" className="button button-primary" disabled={isSubmitting || !departments.length}><Plus size={16} /> {isSubmitting ? 'Submitting…' : 'Submit request'}</button></div>
         </form>
       </section>
     </ModalBackdrop>

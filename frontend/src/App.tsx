@@ -24,7 +24,7 @@ import { errorMessage, filterTickets } from './utils';
 function App() {
   const { session, isBooting, authError, clearAuthError, signIn, signOut, replaceUser } = useSession();
   const workspace = useWorkspace(session);
-  const { departments, addDepartment } = useDepartments();
+  const { departments, addDepartment, removeDepartment } = useDepartments();
   const { notice, flash, clear: clearNotice } = useNotice();
 
   const { page: activePage, navigate: setActivePage, reset: resetPage } = usePageRouting(Boolean(session));
@@ -135,6 +135,7 @@ function App() {
             departments={departments}
             tickets={tickets}
             onAdd={(name) => addDepartment(token, name)}
+            onRemove={(name) => removeDepartment(token, name)}
             onNotice={flash}
           />
         );
