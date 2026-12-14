@@ -455,7 +455,7 @@ tbody tr:last-child td { border-bottom: 0; }
 
 /* sidebar: keep logout/profile reachable on short screens */
 .sidebar::-webkit-scrollbar { display: none; }
-.sidebar-bottom { flex-shrink: 0; padding-top: 12px; position: sticky; bottom: 0; background: var(--sidebar); }
+.sidebar-bottom { flex-shrink: 0; padding-top: 12px; padding-bottom: 4px; position: sticky; bottom: 0; background: var(--sidebar); }
 @media (max-height: 860px) {
   .sidebar { padding-top: 18px; }
   .workspace-switcher { margin: 18px 0 18px; }
@@ -464,7 +464,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .help-card { padding: 11px; margin-bottom: 8px; }
   .help-card p { margin: 4px 0 8px; }
 }
-@media (max-height: 700px) {
+@media (max-height: 600px) {
   .help-card { display: none; }
   .workspace-switcher { margin: 12px 0 12px; }
 }

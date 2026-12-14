@@ -285,11 +285,6 @@ function App() {
             <p>Our support team is always happy to help.</p>
             <button onClick={() => setActivePage('Knowledge base')}>Visit help center <ArrowRight size={14} /></button>
           </div>
-          <button className="profile-button" onClick={signOut} title="Sign out">
-            <div className="avatar avatar--profile">{userInitials(user.name)}</div>
-            <div className="profile-copy"><strong>{user.name}</strong><span>{roleLabel(user.role)} · Sign out</span></div>
-            <MoreDots />
-          </button>
         </div>
       </aside>
 
