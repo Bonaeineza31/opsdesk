@@ -36,7 +36,7 @@ Base URL (local development): `http://localhost:8080`
 
 ## Allowed Enum Values
 
-- **`department`**: `IT`, `Operations`, `Fleet`, `Finance`, `HR`, `Customer Support`
+- **`department`**: managed via `/api/departments` (defaults: `IT`, `Operations`, `Fleet`, `Finance`, `HR`, `Customer Support`)
 - **`priority`**: `low`, `medium`, `high`, `critical`
 - **`status`**: `open`, `in_progress`, `resolved`, `closed`
 - **`role`**: `employee`, `support_staff`, `admin`
@@ -377,7 +377,77 @@ Base URL (local development): `http://localhost:8080`
 
 ---
 
-## 6. Activity Endpoints
+## 6. Department Endpoints
+
+Departments are stored in the database (the six defaults are seeded on first start: `IT`, `Operations`, `Fleet`, `Finance`, `HR`, `Customer Support`). Ticket and profile `department` values must match an existing department (case-insensitive; stored with the department's exact name). Names are unique ignoring case, max 64 characters. Description is optional, max 500 characters.
+
+Every department object looks like:
+```json
+{
+  "id": 7,
+  "name": "Legal",
+  "description": "Contracts and compliance",
+  "ticket_count": 0,
+  "user_count": 0,
+  "created_at": "2026-12-14T09:00:00.000Z",
+  "updated_at": "2026-12-14T09:00:00.000Z"
+}
+```
+
+### `GET /api/departments` — List Departments
+- **Auth:** Bearer Token (any role)
+- **URL:** `http://localhost:8080/api/departments`
+- **Expected Response (`200 OK`):** `{ "departments": [ ... ] }` sorted by name.
+- **Error Responses:** `401` (unauthenticated).
+
+### `GET /api/departments/:id` — Get One Department
+- **Auth:** Bearer Token (any role)
+- **URL:** `http://localhost:8080/api/departments/7`
+- **Expected Response (`200 OK`):** `{ "department": { ... } }`
+- **Error Responses:** `401` (unauthenticated), `404` (not found).
+
+### `POST /api/departments` — Add a Department
+- **Auth:** Bearer Token (`admin` only)
+- **URL:** `http://localhost:8080/api/departments`
+- **Body (JSON):**
+  ```json
+  {
+    "name": "Legal",
+    "description": "Contracts and compliance"
+  }
+  ```
+- **Expected Response (`201 Created`):** `{ "department": { ... } }`
+- **Error Responses:** `401` (unauthenticated), `403` (not admin), `400` (missing/blank/too-long `name`, invalid `description`), `409` (name already exists, ignoring case).
+
+### `PATCH /api/departments/:id` — Edit a Department
+- **Auth:** Bearer Token (`admin` only)
+- **URL:** `http://localhost:8080/api/departments/7`
+- **Body (JSON — one or both fields; `"description": null` clears it):**
+  ```json
+  {
+    "name": "Legal Affairs",
+    "description": "Contracts, compliance and NDAs"
+  }
+  ```
+- **Notes:** renaming also updates `department` on every ticket and user that used the old name.
+- **Expected Response (`200 OK`):** `{ "department": { ... } }`
+- **Error Responses:** `401`, `403` (not admin), `400` (invalid fields or empty body), `404` (not found), `409` (new name already taken).
+
+### `DELETE /api/departments/:id` — Delete a Department
+- **Auth:** Bearer Token (`admin` only)
+- **URL:** `http://localhost:8080/api/departments/7`
+- **Notes:** a department that still has tickets or users cannot be deleted; rename/reassign or delete those first.
+- **Expected Response (`200 OK`):**
+  ```json
+  {
+    "message": "Department deleted"
+  }
+  ```
+- **Error Responses:** `401`, `403` (not admin), `404` (not found), `409` (department is in use; message includes the ticket/user counts).
+
+---
+
+## 7. Activity Endpoints
 
 Every ticket event is logged automatically. Event types (`type`):
 
@@ -443,6 +513,7 @@ Notes: a `PATCH` that changes nothing logs nothing. Deleting a ticket also delet
    - `POST /api/tickets` with employee token → `201`.
    - `GET /api/tickets` with employee token → only sees employee's own tickets.
    - `GET /api/dashboard/summary` or `GET /api/users` with employee token → `403`.
+   - `GET /api/departments` with employee token → `200`; `POST /api/departments` → `403`.
    - `GET /api/activity` with employee token → only activity on the employee's own tickets.
 4. **Login as Support Staff:** `POST /api/auth/login` with `support@acmobility.test` / `SupportPass123!` → copy `token`.
    - `GET /api/tickets` → sees all tickets (including seeded samples).
@@ -452,6 +523,7 @@ Notes: a `PATCH` that changes nothing logs nothing. Deleting a ticket also delet
    - `DELETE /api/tickets/:id` → `403` (admin only).
    - `GET /api/activity` → shows the create/assign/status events from the steps above; `GET /api/tickets/:id/activity` → events for that ticket only.
 5. **Login as Admin:** `POST /api/auth/login` with `admin@acmobility.test` / `AdminPass123!` → copy `token`.
+   - `POST /api/departments` `{"name":"Legal"}` → `201`; `PATCH /api/departments/:id` rename → `200`; `DELETE /api/departments/:id` → `200` (or `409` while tickets/users use it).
    - `PATCH /api/users/:id/role` → `200`.
    - `DELETE /api/tickets/:id` → `200`.
 

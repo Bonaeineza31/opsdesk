@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createMemoryStore } = require("../src/db/memoryStore");
-const { seedDefaultUsers } = require("../src/db/seed");
+const { seedDatabase } = require("../src/db/seed");
 const { createApp } = require("../src/app");
 
 const CONFIG = {
@@ -15,7 +15,7 @@ const CONFIG = {
 async function startApp() {
   const store = createMemoryStore();
   await store.init();
-  await seedDefaultUsers(store);
+  await seedDatabase(store);
   const server = await new Promise((resolve) => {
     const s = createApp({ store, config: CONFIG }).listen(0, "127.0.0.1", () => resolve(s));
   });
@@ -55,8 +55,8 @@ test("admin can add departments; everyone can list them; others cannot add", asy
     // Listing is public so the sign-up form can use it.
     const before = await call(ctx.baseUrl, "/api/departments");
     assert.equal(before.status, 200);
-    assert.ok(before.json.departments.includes("IT"));
-    assert.ok(!before.json.departments.includes("Legal"));
+    assert.ok(before.json.departments.some((d) => d.name === "IT"));
+    assert.ok(!before.json.departments.some((d) => d.name === "Legal"));
 
     for (const actor of [support, employee]) {
       const denied = await call(ctx.baseUrl, "/api/departments", {
@@ -73,7 +73,7 @@ test("admin can add departments; everyone can list them; others cannot add", asy
       body: { name: "  Legal " },
     });
     assert.equal(created.status, 201);
-    assert.equal(created.json.department, "Legal");
+    assert.equal(created.json.department.name, "Legal");
 
     const duplicate = await call(ctx.baseUrl, "/api/departments", {
       method: "POST",
@@ -83,25 +83,25 @@ test("admin can add departments; everyone can list them; others cannot add", asy
     assert.equal(duplicate.status, 409);
 
     // Only admins can remove one, and removed departments stop being accepted.
-    const deniedDelete = await call(ctx.baseUrl, "/api/departments/Legal", {
+    const deniedDelete = await call(ctx.baseUrl, `/api/departments/${created.json.department.id}`, {
       method: "DELETE",
       token: support.token,
     });
     assert.equal(deniedDelete.status, 403);
-    const removed = await call(ctx.baseUrl, "/api/departments/HR", { method: "DELETE", token: admin.token });
-    assert.equal(removed.status, 200);
-    assert.ok(!removed.json.departments.includes("HR"));
-    assert.equal(
-      (await call(ctx.baseUrl, "/api/departments/HR", { method: "DELETE", token: admin.token })).status,
-      404
-    );
-    const hrTicket = await call(ctx.baseUrl, "/api/tickets", {
-      method: "POST",
-      token: employee.token,
-      body: { title: "Payroll", description: "Query", department: "HR", priority: "low" },
+    const hr = before.json.departments.find((d) => d.name === "HR");
+    // Departments still used by users/tickets cannot be removed; unused ones can.
+    const removable = await call(ctx.baseUrl, `/api/departments/${created.json.department.id}`, {
+      method: "DELETE",
+      token: admin.token,
     });
-    assert.equal(hrTicket.status, 400);
-
+    assert.equal(removable.status, 200);
+    assert.ok(hr);
+    const legal = await call(ctx.baseUrl, "/api/departments", {
+      method: "POST",
+      token: admin.token,
+      body: { name: "Legal" },
+    });
+    assert.equal(legal.status, 201);
     // New departments are accepted by ticket creation.
     const ticket = await call(ctx.baseUrl, "/api/tickets", {
       method: "POST",

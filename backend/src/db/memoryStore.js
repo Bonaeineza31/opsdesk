@@ -1,4 +1,4 @@
-const { DEPARTMENTS, PRIORITIES, STATUSES } = require("../config/constants");
+const { PRIORITIES, STATUSES } = require("../config/constants");
 const { sanitizeUser } = require("../utils/password");
 
 function createMemoryStore() {
@@ -6,9 +6,29 @@ function createMemoryStore() {
   let nextTicketId = 1;
   const users = [];
   const tickets = [];
-  const departments = [...DEPARTMENTS];
   const activity = [];
+  const departments = [];
+  let nextDepartmentId = 1;
   let nextActivityId = 1;
+
+  function withDepartmentCounts(department) {
+    return {
+      ...department,
+      ticket_count: tickets.filter((t) => t.department === department.name).length,
+      user_count: users.filter((u) => u.department === department.name).length,
+    };
+  }
+
+  function assertUniqueDepartmentName(name, exceptId) {
+    const clash = departments.some(
+      (d) => d.id !== exceptId && d.name.toLowerCase() === name.toLowerCase()
+    );
+    if (clash) {
+      const err = new Error("Duplicate department");
+      err.code = "23505";
+      throw err;
+    }
+  }
 
   return {
     type: "memory",
@@ -43,20 +63,6 @@ function createMemoryStore() {
       };
       users.push(user);
       return sanitizeUser(user);
-    },
-
-    async listDepartments() {
-      return [...departments];
-    },
-
-    async createDepartment(name) {
-      if (departments.some((d) => d.toLowerCase() === name.toLowerCase())) {
-        const err = new Error("Duplicate department");
-        err.code = "23505";
-        throw err;
-      }
-      departments.push(name);
-      return name;
     },
 
     async deleteDepartment(name) {
@@ -260,10 +266,62 @@ function createMemoryStore() {
       return true;
     },
 
+    async listDepartments() {
+      return departments
+        .map(withDepartmentCounts)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    async findDepartmentById(id) {
+      const department = departments.find((d) => d.id === id);
+      return department ? withDepartmentCounts(department) : null;
+    },
+
+    async findDepartmentByName(name) {
+      const department = departments.find((d) => d.name.toLowerCase() === name.toLowerCase());
+      return department ? withDepartmentCounts(department) : null;
+    },
+
+    async createDepartment({ name, description }) {
+      assertUniqueDepartmentName(name);
+      const now = new Date().toISOString();
+      const department = {
+        id: nextDepartmentId++,
+        name,
+        description,
+        created_at: now,
+        updated_at: now,
+      };
+      departments.push(department);
+      return withDepartmentCounts(department);
+    },
+
+    async updateDepartment(id, { name, description }) {
+      const department = departments.find((d) => d.id === id);
+      if (!department) return null;
+
+      if (name !== undefined && name !== department.name) {
+        assertUniqueDepartmentName(name, id);
+        for (const t of tickets) if (t.department === department.name) t.department = name;
+        for (const u of users) if (u.department === department.name) u.department = name;
+        department.name = name;
+      }
+      if (description !== undefined) department.description = description;
+      department.updated_at = new Date().toISOString();
+      return withDepartmentCounts(department);
+    },
+
+    async deleteDepartment(id) {
+      const index = departments.findIndex((d) => d.id === id);
+      if (index === -1) return false;
+      departments.splice(index, 1);
+      return true;
+    },
+
     async getDashboardSummary() {
       const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0]));
       const byPriority = Object.fromEntries(PRIORITIES.map((p) => [p, 0]));
-      const byDepartment = Object.fromEntries(departments.map((d) => [d, 0]));
+      const byDepartment = Object.fromEntries(departments.map((d) => [d.name, 0]));
 
       for (const t of tickets) {
         if (byStatus[t.status] !== undefined) byStatus[t.status] += 1;

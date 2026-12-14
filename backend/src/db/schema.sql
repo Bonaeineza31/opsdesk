@@ -43,3 +43,17 @@ CREATE TABLE IF NOT EXISTS ticket_activity (
 
 CREATE INDEX IF NOT EXISTS idx_activity_ticket_id ON ticket_activity(ticket_id);
 CREATE INDEX IF NOT EXISTS idx_activity_created_at ON ticket_activity(created_at);
+
+-- Departments are now managed through the API; drop the old hard-coded list constraint
+-- on databases created before the departments table existed.
+ALTER TABLE tickets DROP CONSTRAINT IF EXISTS tickets_department_check;
+
+CREATE TABLE IF NOT EXISTS departments (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL,
+  description TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_departments_name_lower ON departments(LOWER(name));

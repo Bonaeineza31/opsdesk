@@ -1,5 +1,6 @@
 const express = require("express");
 const { PRIORITIES, STATUSES } = require("../config/constants");
+const { validateDepartment } = require("../utils/departments");
 const { parseLimit } = require("../utils/validation");
 const { isNonEmptyString, parsePositiveInt } = require("../utils/validation");
 
@@ -18,11 +19,9 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
       if (!isNonEmptyString(description)) {
         return res.status(400).json({ error: "Description is required" });
       }
-      const departments = await store.listDepartments();
-      if (!departments.includes(department)) {
-        return res.status(400).json({
-          error: `Invalid department. Allowed: ${departments.join(", ")}`,
-        });
+      const departmentCheck = await validateDepartment(store, department);
+      if (departmentCheck.error) {
+        return res.status(400).json({ error: departmentCheck.error });
       }
       if (!PRIORITIES.includes(priority)) {
         return res.status(400).json({
@@ -33,7 +32,7 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
       const ticket = await store.createTicket({
         title: title.trim(),
         description: description.trim(),
-        department,
+        department: departmentCheck.department.name,
         priority,
         createdBy: req.user.id,
       });
@@ -149,13 +148,11 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         updates.description = description.trim();
       }
       if (department !== undefined) {
-        const departments = await store.listDepartments();
-        if (!departments.includes(department)) {
-          return res.status(400).json({
-            error: `Invalid department. Allowed: ${departments.join(", ")}`,
-          });
+        const departmentCheck = await validateDepartment(store, department);
+        if (departmentCheck.error) {
+          return res.status(400).json({ error: departmentCheck.error });
         }
-        updates.department = department;
+        updates.department = departmentCheck.department.name;
       }
       if (priority !== undefined) {
         if (!PRIORITIES.includes(priority)) {

@@ -19,7 +19,7 @@ function mockApi(role: 'support_staff' | 'admin') {
     calls.push({ url: input, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (input === '/api/auth/me') return json({ user });
-    if (input === '/api/departments') return json({ departments: ['IT'] });
+    if (input === '/api/departments') return json({ departments: [{ id: 1, name: 'IT' }] });
     if (input === '/api/tickets') return json({ tickets: [ticket] });
     if (input === '/api/users') return json({ users: [user] });
     if (input === '/api/dashboard/summary') return json({ total_tickets: 1, unresolved_tickets: 1, resolved_tickets: 0, by_status: { open: 1, in_progress: 0, resolved: 0, closed: 0 }, by_priority: {}, by_department: {} });

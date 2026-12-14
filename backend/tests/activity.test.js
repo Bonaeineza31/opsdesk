@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createMemoryStore } = require("../src/db/memoryStore");
-const { seedDefaultUsers } = require("../src/db/seed");
+const { seedDatabase } = require("../src/db/seed");
 const { createApp } = require("../src/app");
 
 const CONFIG = {
@@ -15,7 +15,7 @@ const CONFIG = {
 async function startApp() {
   const store = createMemoryStore();
   await store.init();
-  await seedDefaultUsers(store);
+  await seedDatabase(store);
   const server = await new Promise((resolve) => {
     const s = createApp({ store, config: CONFIG }).listen(0, "127.0.0.1", () => resolve(s));
   });

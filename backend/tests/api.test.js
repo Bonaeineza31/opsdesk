@@ -15,7 +15,7 @@ const TEST_CONFIG = {
 async function startTestApp() {
   const store = createMemoryStore();
   await store.init();
-  await seedDefaultUsers(store);
+  await seedDatabase(store);
 
   const app = createApp({ store, config: TEST_CONFIG });
   const server = await new Promise((resolve) => {
@@ -610,7 +610,7 @@ test("health reports missing tables as degraded", async () => {
         type: "postgres",
         connected: true,
         latency_ms: 3,
-        tables: { users: true, tickets: true, ticket_activity: false },
+        tables: { users: true, tickets: true, ticket_activity: false, departments: true },
       };
     },
   };
@@ -625,5 +625,125 @@ test("health reports missing tables as degraded", async () => {
     assert.match(res.json.checks.database.problem, /ticket_activity/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("department CRUD enforces RBAC, uniqueness, rename cascade and in-use protection", async () => {
+  const ctx = await startTestApp();
+  try {
+    const admin = await login(ctx.baseUrl, "admin@acmobility.test", "AdminPass123!");
+    const support = await login(ctx.baseUrl, "support@acmobility.test", "SupportPass123!");
+    const employee = await login(ctx.baseUrl, "employee@acmobility.test", "EmployeePass123!");
+
+    assert.equal((await api(ctx.baseUrl, "/api/departments")).status, 200); // public for sign-up
+
+    // Read: any authenticated role; defaults are seeded.
+    const list = await api(ctx.baseUrl, "/api/departments", { token: employee.token });
+    assert.equal(list.status, 200);
+    assert.deepEqual(
+      list.json.departments.map((d) => d.name),
+      ["Customer Support", "Finance", "Fleet", "HR", "IT", "Operations"]
+    );
+
+    // Create: admin only.
+    const body = { name: "  Legal  ", description: "Contracts and compliance" };
+    for (const who of [employee, support]) {
+      assert.equal(
+        (await api(ctx.baseUrl, "/api/departments", { method: "POST", token: who.token, body })).status,
+        403
+      );
+    }
+    assert.equal(
+      (await api(ctx.baseUrl, "/api/departments", { method: "POST", token: admin.token, body: { name: " " } })).status,
+      400
+    );
+    const created = await api(ctx.baseUrl, "/api/departments", {
+      method: "POST",
+      token: admin.token,
+      body,
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.json.department.name, "Legal");
+    assert.equal(created.json.department.ticket_count, 0);
+    const id = created.json.department.id;
+
+    const dup = await api(ctx.baseUrl, "/api/departments", {
+      method: "POST",
+      token: admin.token,
+      body: { name: "LEGAL" },
+    });
+    assert.equal(dup.status, 409);
+
+    // Read one.
+    const one = await api(ctx.baseUrl, `/api/departments/${id}`, { token: employee.token });
+    assert.equal(one.status, 200);
+    assert.equal(one.json.department.description, "Contracts and compliance");
+    assert.equal((await api(ctx.baseUrl, "/api/departments/9999", { token: admin.token })).status, 404);
+    assert.equal((await api(ctx.baseUrl, "/api/departments/abc", { token: admin.token })).status, 404);
+
+    // New departments are usable on tickets (case-insensitive, stored canonically).
+    const ticket = await api(ctx.baseUrl, "/api/tickets", {
+      method: "POST",
+      token: employee.token,
+      body: { title: "NDA review", description: "Need sign-off", department: "legal", priority: "low" },
+    });
+    assert.equal(ticket.status, 201);
+    assert.equal(ticket.json.ticket.department, "Legal");
+
+    // Update: admin only, validation, conflicts, rename cascades to tickets.
+    assert.equal(
+      (await api(ctx.baseUrl, `/api/departments/${id}`, { method: "PATCH", token: support.token, body: { name: "X" } })).status,
+      403
+    );
+    assert.equal(
+      (await api(ctx.baseUrl, `/api/departments/${id}`, { method: "PATCH", token: admin.token, body: {} })).status,
+      400
+    );
+    assert.equal(
+      (await api(ctx.baseUrl, `/api/departments/${id}`, { method: "PATCH", token: admin.token, body: { name: "it" } })).status,
+      409
+    );
+    const renamed = await api(ctx.baseUrl, `/api/departments/${id}`, {
+      method: "PATCH",
+      token: admin.token,
+      body: { name: "Legal Affairs", description: null },
+    });
+    assert.equal(renamed.status, 200);
+    assert.equal(renamed.json.department.name, "Legal Affairs");
+    assert.equal(renamed.json.department.description, null);
+    assert.equal(renamed.json.department.ticket_count, 1);
+    const afterRename = await api(ctx.baseUrl, `/api/tickets/${ticket.json.ticket.id}`, {
+      token: admin.token,
+    });
+    assert.equal(afterRename.json.ticket.department, "Legal Affairs");
+
+    // Old name no longer valid for tickets; dashboard follows the departments table.
+    const stale = await api(ctx.baseUrl, "/api/tickets", {
+      method: "POST",
+      token: employee.token,
+      body: { title: "t", description: "d", department: "Legal", priority: "low" },
+    });
+    assert.equal(stale.status, 400);
+    const summary = await api(ctx.baseUrl, "/api/dashboard/summary", { token: admin.token });
+    assert.equal(summary.json.by_department["Legal Affairs"], 1);
+    assert.equal("Legal" in summary.json.by_department, false);
+
+    // Delete: admin only, blocked while in use, then succeeds.
+    assert.equal(
+      (await api(ctx.baseUrl, `/api/departments/${id}`, { method: "DELETE", token: support.token })).status,
+      403
+    );
+    assert.equal(
+      (await api(ctx.baseUrl, `/api/departments/${id}`, { method: "DELETE", token: admin.token })).status,
+      409
+    );
+    await api(ctx.baseUrl, `/api/tickets/${ticket.json.ticket.id}`, { method: "DELETE", token: admin.token });
+    assert.equal(
+      (await api(ctx.baseUrl, `/api/departments/${id}`, { method: "DELETE", token: admin.token })).status,
+      200
+    );
+    assert.equal((await api(ctx.baseUrl, `/api/departments/${id}`, { token: admin.token })).status, 404);
+  } finally {
+    await ctx.close();
   }
 });

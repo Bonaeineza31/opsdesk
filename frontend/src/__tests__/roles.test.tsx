@@ -18,12 +18,13 @@ const otherTicket = { ...ownTicket, id: 2, title: 'Colleague printer issue', cre
 function mockApi(role: 'employee' | 'support_staff' | 'admin') {
   const user = makeUser(role);
   const calls: { url: string; method: string }[] = [];
+  let departments = [{ id: 1, name: 'IT' }, { id: 2, name: 'Legal' }];
   const fetchMock = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     calls.push({ url: input, method });
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (input === '/api/auth/me') return json({ user });
-    if (input === '/api/departments') return json({ departments: ['IT', 'Legal'] });
+    if (input === '/api/departments') return json({ departments });
     if (input === '/api/tickets') return json({ tickets: role === 'employee' ? [ownTicket] : [ownTicket, otherTicket] });
     if (input === '/api/users' && method === 'GET') {
       return json({ users: [user, { id: 99, name: 'Colleague', email: 'c@example.test', role: 'employee', department: 'Fleet' }] });
@@ -37,8 +38,11 @@ function mockApi(role: 'employee' | 'support_staff' | 'admin') {
     }
     if (input === '/api/tickets/2' && method === 'DELETE') return json({ message: 'Ticket deleted' });
     if (input === '/api/users/99' && method === 'DELETE') return json({ message: 'User deleted' });
-    if (input === '/api/departments/Legal' && method === 'DELETE') return json({ departments: ['IT'] });
-    if (input === '/api/departments' && method === 'POST') return json({ department: 'Legal', departments: ['IT', 'Legal'] }, 201);
+    if (input === '/api/departments/2' && method === 'DELETE') {
+      departments = departments.filter((d) => d.id !== 2);
+      return json({ message: 'Department deleted' });
+    }
+    if (input === '/api/departments' && method === 'POST') return json({ department: { id: 2, name: 'Legal' } }, 201);
     return json({ error: 'Unexpected request' }, 404);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -157,7 +161,7 @@ describe('role-based screens', () => {
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Administration' })).getByRole('button', { name: 'Departments' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Legal' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    await waitFor(() => expect(calls).toContainEqual({ url: '/api/departments/Legal', method: 'DELETE' }));
+    await waitFor(() => expect(calls).toContainEqual({ url: '/api/departments/2', method: 'DELETE' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Legal' })).toBeNull());
   });
 

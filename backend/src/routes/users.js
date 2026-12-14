@@ -1,5 +1,6 @@
 const express = require("express");
 const { ROLES } = require("../config/constants");
+const { validateDepartment } = require("../utils/departments");
 const { hashPassword } = require("../utils/password");
 const {
   isNonEmptyString,
@@ -14,9 +15,7 @@ function createUsersRouter({ store, authenticate, requireRole }) {
   router.use(authenticate);
 
   async function departmentError(department) {
-    const departments = await store.listDepartments();
-    if (departments.includes(department)) return null;
-    return `Invalid department. Allowed: ${departments.join(", ")}`;
+    return (await validateDepartment(store, department)).error || null;
   }
 
   // Support staff and admins can see everyone (needed to resolve ticket owners/assignees).
@@ -78,14 +77,14 @@ function createUsersRouter({ store, authenticate, requireRole }) {
       if (!isNonEmptyString(name)) {
         return res.status(400).json({ error: "Name is required" });
       }
-      const invalidDepartment = await departmentError(department);
-      if (invalidDepartment) {
-        return res.status(400).json({ error: invalidDepartment });
+      const departmentCheck = await validateDepartment(store, department);
+      if (departmentCheck.error) {
+        return res.status(400).json({ error: departmentCheck.error });
       }
 
       const user = await store.updateUserProfile(req.user.id, {
         name: name.trim(),
-        department,
+        department: departmentCheck.department.name,
       });
       if (!user) {
         return res.status(404).json({ error: "User not found" });
