@@ -6,7 +6,7 @@ import { errorMessage } from '../utils';
  * The departments admins have created. This is the only source – there is no built-in list –
  * so forms show exactly what is stored on the server.
  */
-export function useDepartments() {
+export function useDepartments(token?: string) {
   const [departments, setDepartments] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -15,13 +15,13 @@ export function useDepartments() {
     setIsLoading(true);
     setError('');
     try {
-      setDepartments(await listDepartments());
+      setDepartments(await listDepartments(token));
     } catch (loadError) {
       setError(errorMessage(loadError));
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => { void reload(); }, [reload]);
 

@@ -25,7 +25,7 @@ import { errorMessage, filterTickets } from './utils';
 function App() {
   const { session, isBooting, authError, clearAuthError, signIn, signOut, replaceUser } = useSession();
   const workspace = useWorkspace(session);
-  const { departments, addDepartment, removeDepartment } = useDepartments();
+  const { departments, addDepartment, removeDepartment } = useDepartments(session?.token);
   const { notice, flash, clear: clearNotice } = useNotice();
 
   const { page: activePage, navigate: setActivePage, reset: resetPage } = usePageRouting(Boolean(session));
