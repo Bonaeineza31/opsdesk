@@ -5,7 +5,6 @@ import {
   Building2,
   LayoutDashboard,
   Settings,
-  Ticket as TicketIcon,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -15,7 +14,6 @@ import { can, type Permission } from '../policies/permissions';
 export type PageId =
   | 'Overview'
   | 'Tickets'
-  | 'My tickets'
   | 'Knowledge base'
   | 'Activity'
   | 'Settings'
@@ -35,7 +33,6 @@ export interface PageDefinition {
 export const PAGES: PageDefinition[] = [
   { id: 'Overview', icon: LayoutDashboard, section: 'workspace' },
   { id: 'Tickets', icon: ClipboardList, section: 'workspace' },
-  { id: 'My tickets', icon: TicketIcon, section: 'workspace' },
   { id: 'Knowledge base', icon: BookOpen, section: 'workspace' },
   { id: 'Activity', icon: Activity, section: 'tools' },
   { id: 'Settings', icon: Settings, section: 'tools' },
@@ -57,8 +54,6 @@ export function canOpenPage(role: UserRole, id: PageId): boolean {
   return pagesForRole(role).some((page) => page.id === id);
 }
 
-/** Staff see every request, so the ticket page is named for them accordingly. */
-export function pageLabel(id: PageId, role: UserRole): string {
-  if (id === 'My tickets' && can(role, 'ticket:viewAll')) return 'All requests';
+export function pageLabel(id: PageId, _role: UserRole): string {
   return id;
 }

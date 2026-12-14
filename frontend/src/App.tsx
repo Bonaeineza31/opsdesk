@@ -15,7 +15,6 @@ import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TicketsManagePage } from './pages/TicketsManagePage';
-import { TicketsPage } from './pages/TicketsPage';
 import { UsersPage } from './pages/UsersPage';
 import { can } from './policies/permissions';
 import { canOpenPage, pageLabel, type PageId } from './routes/pages';
@@ -93,7 +92,7 @@ function App() {
       setStatusFilter('all');
       setQuery('');
       setIsCreateOpen(false);
-      setActivePage('My tickets');
+      setActivePage('Tickets');
       flash(warning ?? 'Your ticket has been created.');
     } catch (error) {
       flash(errorMessage(error));
@@ -175,19 +174,6 @@ function App() {
             onBack={() => setActivePage('Overview')}
           />
         );
-      case 'My tickets':
-        return (
-          <TicketsPage
-            user={user}
-            tickets={pageTickets}
-            query={query}
-            statusFilter={statusFilter}
-            setStatusFilter={setStatusFilter}
-            onSelect={setSelectedTicket}
-            onBack={() => setActivePage('Overview')}
-            onCreate={() => setIsCreateOpen(true)}
-          />
-        );
       default:
         return (
           <OverviewPage
@@ -199,7 +185,7 @@ function App() {
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}
             onSelect={setSelectedTicket}
-            onViewAll={() => setActivePage('My tickets')}
+            onViewAll={() => setActivePage('Tickets')}
             onCreate={() => setIsCreateOpen(true)}
             onNotice={flash}
           />

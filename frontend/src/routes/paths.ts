@@ -3,8 +3,7 @@ import type { PageId } from './pages';
 /** The URL each page lives at, so refresh and the Back button behave like a normal site. */
 const PATHS: Record<PageId, string> = {
   Overview: '/',
-  Tickets: '/manage-tickets',
-  'My tickets': '/tickets',
+  Tickets: '/tickets',
   'Knowledge base': '/knowledge-base',
   Activity: '/activity',
   Settings: '/settings',
