@@ -11,12 +11,14 @@ function createPostgresStore(pool) {
       const { rows } = await pool.query(`
         SELECT
           to_regclass('public.users') AS users_table,
-          to_regclass('public.tickets') AS tickets_table
+          to_regclass('public.tickets') AS tickets_table,
+          to_regclass('public.ticket_activity') AS activity_table
       `);
       const status = rows[0] || {};
       const missingTables = [];
       if (!status.users_table) missingTables.push("users");
       if (!status.tickets_table) missingTables.push("tickets");
+      if (!status.activity_table) missingTables.push("ticket_activity");
 
       if (missingTables.length > 0) {
         console.log(
@@ -184,6 +186,49 @@ function createPostgresStore(pool) {
       return rowCount > 0;
     },
 
+    async createActivity({ ticketId, actorId, type, details }) {
+      const { rows } = await pool.query(
+        `INSERT INTO ticket_activity (ticket_id, actor_id, type, details)
+         VALUES ($1, $2, $3, $4::jsonb)
+         RETURNING id`,
+        [ticketId, actorId, type, JSON.stringify(details || {})]
+      );
+      return rows[0];
+    },
+
+    async listActivity({ ticketId, type, createdBy, limit = 50 } = {}) {
+      const conditions = [];
+      const params = [];
+
+      if (ticketId) {
+        params.push(ticketId);
+        conditions.push(`a.ticket_id = $${params.length}`);
+      }
+      if (type) {
+        params.push(type);
+        conditions.push(`a.type = $${params.length}`);
+      }
+      if (createdBy !== undefined && createdBy !== null) {
+        params.push(createdBy);
+        conditions.push(`t.created_by = $${params.length}`);
+      }
+      params.push(limit);
+
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+      const { rows } = await pool.query(
+        `SELECT a.id, a.ticket_id, t.title AS ticket_title, a.actor_id, u.name AS actor_name,
+                a.type, a.details, a.created_at
+         FROM ticket_activity a
+         JOIN tickets t ON t.id = a.ticket_id
+         LEFT JOIN users u ON u.id = a.actor_id
+         ${whereClause}
+         ORDER BY a.created_at DESC, a.id DESC
+         LIMIT $${params.length}`,
+        params
+      );
+      return rows;
+    },
+
     async getDashboardSummary() {
       const [statusRes, priorityRes, deptRes] = await Promise.all([
         pool.query("SELECT status, COUNT(*)::int AS count FROM tickets GROUP BY status"),
@@ -218,6 +263,51 @@ function createPostgresStore(pool) {
         by_priority: byPriority,
         by_department: byDepartment,
       };
+    },
+
+    async checkHealth() {
+      const result = { type: "postgres", connected: false };
+      const started = Date.now();
+      let timer;
+      try {
+        await Promise.race([
+          pool.query("SELECT 1"),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => {
+              const err = new Error("Database did not respond within 3000ms");
+              err.code = "HEALTHCHECK_TIMEOUT";
+              reject(err);
+            }, 3000);
+          }),
+        ]);
+        result.connected = true;
+        result.latency_ms = Date.now() - started;
+      } catch (err) {
+        result.latency_ms = Date.now() - started;
+        result.error = { code: err.code || "UNKNOWN", message: err.message };
+        return result;
+      } finally {
+        clearTimeout(timer);
+      }
+
+      result.pool = {
+        total: pool.totalCount,
+        idle: pool.idleCount,
+        waiting: pool.waitingCount,
+      };
+
+      try {
+        const { rows } = await pool.query(`
+          SELECT
+            to_regclass('public.users') IS NOT NULL AS users,
+            to_regclass('public.tickets') IS NOT NULL AS tickets,
+            to_regclass('public.ticket_activity') IS NOT NULL AS ticket_activity
+        `);
+        result.tables = rows[0];
+      } catch (err) {
+        result.error = { code: err.code || "UNKNOWN", message: err.message };
+      }
+      return result;
     },
 
     async close() {
