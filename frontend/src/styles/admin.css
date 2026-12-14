@@ -53,3 +53,9 @@ tbody tr.static-row:hover { background: transparent; }
 .button-success:hover:not(:disabled) { background: #3a9a7b; }
 .button:disabled { opacity: .6; cursor: not-allowed; }
 .detail-admin-actions { flex-wrap: wrap; }
+
+/* Users page: search by ID */
+.user-search { display: flex; align-items: center; gap: 8px; min-width: 0; width: 260px; max-width: 100%; padding: 0 12px; height: 38px; border: 1px solid var(--line, rgba(255,255,255,.12)); border-radius: 10px; background: rgba(255,255,255,.04); color: inherit; }
+.user-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+.user-id { font-variant-numeric: tabular-nums; opacity: .75; white-space: nowrap; }
+@media (max-width: 640px) { .user-search { width: 100%; } }

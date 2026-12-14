@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { ConfirmButton } from '../components/common/ConfirmButton';
 import { PageHeader } from '../components/common/PageHeader';
 import { UserFormModal } from '../components/users/UserFormModal';
@@ -20,6 +20,13 @@ interface UsersPageProps {
 export function UsersPage({ token, currentUser, departments, onNotice, onSelfUpdated }: UsersPageProps) {
   const { users, isLoading, error, reload, add, edit, remove } = useUsers(token);
   const [editing, setEditing] = useState<ApiUser | 'new' | null>(null);
+  const [idQuery, setIdQuery] = useState('');
+
+  // Names are not unique, so people are found by their ID (or their unique email).
+  const needle = idQuery.trim().replace(/^#/, '').toLowerCase();
+  const visibleUsers = needle
+    ? users.filter((user) => String(user.id) === needle || user.email.toLowerCase().includes(needle))
+    : users;
 
   async function save(input: UserInput | UserUpdate) {
     if (editing === 'new') {
@@ -51,17 +58,22 @@ export function UsersPage({ token, currentUser, departments, onNotice, onSelfUpd
       />
       <section className="panel">
         <div className="panel-heading tickets-heading">
-          <div><div className="title-inline"><h2>All users</h2><span className="count-pill">{users.length}</span></div><p>Everyone with access to this workspace.</p></div>
+          <div><div className="title-inline"><h2>All users</h2><span className="count-pill">{needle ? `${visibleUsers.length} of ${users.length}` : users.length}</span></div><p>Everyone with access to this workspace.</p></div>
+          <label className="search-box user-search">
+            <Search size={16} aria-hidden="true" />
+            <input type="search" value={idQuery} onChange={(event) => setIdQuery(event.target.value)} placeholder="Search by user ID or email" aria-label="Search users by ID" />
+          </label>
         </div>
         {error && <div className="auth-error admin-error" role="alert">{error} <button className="text-button" onClick={() => void reload()}>Retry</button></div>}
         <div className="table-wrap">
           <table>
-            <thead><tr><th>USER</th><th>ROLE</th><th>DEPARTMENT</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>ID</th><th>USER</th><th>ROLE</th><th>DEPARTMENT</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
-              {users.length ? users.map((user) => {
+              {visibleUsers.length ? visibleUsers.map((user) => {
                 const isSelf = String(user.id) === String(currentUser.id);
                 return (
                   <tr key={user.id} className="static-row">
+                    <td><span className="user-id">#{user.id}</span></td>
                     <td><div className="request-cell"><span className="avatar user-avatar">{userInitials(user.name)}</span><div className="request-copy"><strong>{user.name}{isSelf ? ' (you)' : ''}</strong><span>{user.email}</span></div></div></td>
                     <td><span className={`role-badge role-${user.role}`}>{roleLabel(user.role)}</span></td>
                     <td><span className="department-cell">{user.department}</span></td>
@@ -73,7 +85,7 @@ export function UsersPage({ token, currentUser, departments, onNotice, onSelfUpd
                     </td>
                   </tr>
                 );
-              }) : <tr><td className="empty-row" colSpan={4}>{isLoading ? 'Loading users…' : 'No users yet.'}</td></tr>}
+              }) : <tr><td className="empty-row" colSpan={5}>{isLoading ? 'Loading users…' : needle ? 'No user matches that ID.' : 'No users yet.'}</td></tr>}
             </tbody>
           </table>
         </div>
