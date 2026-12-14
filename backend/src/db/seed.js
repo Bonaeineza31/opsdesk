@@ -1,4 +1,4 @@
-const { SEED_USERS } = require("../config/constants");
+const { DEPARTMENTS, SEED_USERS } = require("../config/constants");
 const { hashPassword } = require("../utils/password");
 const { normalizeEmail } = require("../utils/validation");
 
@@ -26,11 +26,23 @@ async function seedDefaultUsers(store) {
   }
 }
 
+// Only seeds when the table is empty, so departments an admin deleted are not resurrected.
+async function seedDefaultDepartments(store) {
+  const existing = await store.listDepartments();
+  if (existing.length > 0) return;
+  for (const name of DEPARTMENTS) {
+    await store.createDepartment({ name, description: null });
+  }
+  console.log(`[seed] Inserted ${DEPARTMENTS.length} default department(s).`);
+}
+
 async function seedDatabase(store) {
+  await seedDefaultDepartments(store);
   await seedDefaultUsers(store);
 }
 
 module.exports = {
+  seedDefaultDepartments,
   seedDefaultUsers,
   seedDatabase,
 };

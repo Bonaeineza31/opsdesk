@@ -1,7 +1,7 @@
 const express = require("express");
 const { version } = require("../../package.json");
 
-const REQUIRED_TABLES = ["users", "tickets", "ticket_activity"];
+const REQUIRED_TABLES = ["users", "tickets", "ticket_activity", "departments"];
 const DEFAULT_JWT_SECRET = "opsdesk-local-dev-secret-key";
 
 function toMb(bytes) {

@@ -1,5 +1,6 @@
 const express = require("express");
-const { DEPARTMENTS, ROLES } = require("../config/constants");
+const { ROLES } = require("../config/constants");
+const { validateDepartment } = require("../utils/departments");
 const { isNonEmptyString, parsePositiveInt } = require("../utils/validation");
 
 function createUsersRouter({ store, authenticate, requireRole }) {
@@ -22,15 +23,14 @@ function createUsersRouter({ store, authenticate, requireRole }) {
       if (!isNonEmptyString(name)) {
         return res.status(400).json({ error: "Name is required" });
       }
-      if (!DEPARTMENTS.includes(department)) {
-        return res.status(400).json({
-          error: `Invalid department. Allowed: ${DEPARTMENTS.join(", ")}`,
-        });
+      const departmentCheck = await validateDepartment(store, department);
+      if (departmentCheck.error) {
+        return res.status(400).json({ error: departmentCheck.error });
       }
 
       const user = await store.updateUserProfile(req.user.id, {
         name: name.trim(),
-        department,
+        department: departmentCheck.department.name,
       });
       if (!user) {
         return res.status(404).json({ error: "User not found" });
