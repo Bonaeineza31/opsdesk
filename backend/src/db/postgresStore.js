@@ -1,7 +1,13 @@
 const fs = require("fs");
 const path = require("path");
-const { DEPARTMENTS, PRIORITIES, STATUSES } = require("../config/constants");
+const { PRIORITIES, STATUSES } = require("../config/constants");
 const { sanitizeUser } = require("../utils/password");
+
+const DEPARTMENT_SELECT = `
+  SELECT d.id, d.name, d.description, d.created_at, d.updated_at,
+         (SELECT COUNT(*)::int FROM tickets t WHERE t.department = d.name) AS ticket_count,
+         (SELECT COUNT(*)::int FROM users u WHERE u.department = d.name) AS user_count
+  FROM departments d`;
 
 function createPostgresStore(pool) {
   return {
@@ -12,13 +18,15 @@ function createPostgresStore(pool) {
         SELECT
           to_regclass('public.users') AS users_table,
           to_regclass('public.tickets') AS tickets_table,
-          to_regclass('public.ticket_activity') AS activity_table
+          to_regclass('public.ticket_activity') AS activity_table,
+          to_regclass('public.departments') AS departments_table
       `);
       const status = rows[0] || {};
       const missingTables = [];
       if (!status.users_table) missingTables.push("users");
       if (!status.tickets_table) missingTables.push("tickets");
       if (!status.activity_table) missingTables.push("ticket_activity");
+      if (!status.departments_table) missingTables.push("departments");
 
       if (missingTables.length > 0) {
         console.log(
@@ -229,6 +237,80 @@ function createPostgresStore(pool) {
       return rows;
     },
 
+    async listDepartments() {
+      const { rows } = await pool.query(`${DEPARTMENT_SELECT} ORDER BY d.name ASC`);
+      return rows;
+    },
+
+    async findDepartmentById(id) {
+      const { rows } = await pool.query(`${DEPARTMENT_SELECT} WHERE d.id = $1`, [id]);
+      return rows[0] || null;
+    },
+
+    async findDepartmentByName(name) {
+      const { rows } = await pool.query(`${DEPARTMENT_SELECT} WHERE LOWER(d.name) = LOWER($1)`, [
+        name,
+      ]);
+      return rows[0] || null;
+    },
+
+    async createDepartment({ name, description }) {
+      const { rows } = await pool.query(
+        "INSERT INTO departments (name, description) VALUES ($1, $2) RETURNING id",
+        [name, description]
+      );
+      return this.findDepartmentById(rows[0].id);
+    },
+
+    // Renaming cascades to tickets and users so existing records keep pointing at the department.
+    async updateDepartment(id, { name, description }) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const current = await client.query(
+          "SELECT name FROM departments WHERE id = $1 FOR UPDATE",
+          [id]
+        );
+        if (current.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return null;
+        }
+        const oldName = current.rows[0].name;
+        const newName = name !== undefined ? name : oldName;
+
+        await client.query(
+          `UPDATE departments
+           SET name = $1,
+               description = CASE WHEN $4::boolean THEN $2 ELSE description END,
+               updated_at = NOW()
+           WHERE id = $3`,
+          [newName, description === undefined ? null : description, id, description !== undefined]
+        );
+        if (newName !== oldName) {
+          await client.query("UPDATE tickets SET department = $1 WHERE department = $2", [
+            newName,
+            oldName,
+          ]);
+          await client.query("UPDATE users SET department = $1 WHERE department = $2", [
+            newName,
+            oldName,
+          ]);
+        }
+        await client.query("COMMIT");
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
+      }
+      return this.findDepartmentById(id);
+    },
+
+    async deleteDepartment(id) {
+      const { rowCount } = await pool.query("DELETE FROM departments WHERE id = $1", [id]);
+      return rowCount > 0;
+    },
+
     async getDashboardSummary() {
       const [statusRes, priorityRes, deptRes] = await Promise.all([
         pool.query("SELECT status, COUNT(*)::int AS count FROM tickets GROUP BY status"),
@@ -246,7 +328,8 @@ function createPostgresStore(pool) {
         byPriority[row.priority] = row.count;
       }
 
-      const byDepartment = Object.fromEntries(DEPARTMENTS.map((d) => [d, 0]));
+      const departments = await this.listDepartments();
+      const byDepartment = Object.fromEntries(departments.map((d) => [d.name, 0]));
       for (const row of deptRes.rows) {
         byDepartment[row.department] = row.count;
       }
@@ -301,7 +384,8 @@ function createPostgresStore(pool) {
           SELECT
             to_regclass('public.users') IS NOT NULL AS users,
             to_regclass('public.tickets') IS NOT NULL AS tickets,
-            to_regclass('public.ticket_activity') IS NOT NULL AS ticket_activity
+            to_regclass('public.ticket_activity') IS NOT NULL AS ticket_activity,
+            to_regclass('public.departments') IS NOT NULL AS departments
         `);
         result.tables = rows[0];
       } catch (err) {

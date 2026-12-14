@@ -6,6 +6,7 @@ const { createAuthRouter } = require("./routes/auth");
 const { createTicketsRouter } = require("./routes/tickets");
 const { createUsersRouter } = require("./routes/users");
 const { createDashboardRouter } = require("./routes/dashboard");
+const { createDepartmentsRouter } = require("./routes/departments");
 const { createHealthRouter } = require("./routes/health");
 const { createActivityRouter } = require("./routes/activity");
 
@@ -42,6 +43,7 @@ function createApp({ store, config }) {
   app.use("/api/users", createUsersRouter({ store, authenticate, requireRole }));
   app.use("/api/dashboard", createDashboardRouter({ store, authenticate, requireRole }));
 
+  app.use("/api/departments", createDepartmentsRouter({ store, authenticate, requireRole }));
   app.use("/api/activity", createActivityRouter({ store, authenticate }));
 
   app.use(notFoundHandler);
