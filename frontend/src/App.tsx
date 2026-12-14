@@ -24,7 +24,7 @@ import { errorMessage, filterTickets } from './utils';
 function App() {
   const { session, isBooting, authError, clearAuthError, signIn, signOut, replaceUser } = useSession();
   const workspace = useWorkspace(session);
-  const { departments, addDepartment, removeDepartment } = useDepartments(session?.token);
+  const { departments, addDepartment, removeDepartment, reload: reloadDepartments } = useDepartments(session?.token);
   const { notice, flash, clear: clearNotice } = useNotice();
 
   const { page: activePage, navigate: setActivePage, reset: resetPage } = usePageRouting(Boolean(session));
@@ -113,6 +113,12 @@ function App() {
     flash('Ticket deleted.');
   }
 
+  function openCreateTicket() {
+    // Re-read departments so the form always shows what admins have stored.
+    void reloadDepartments();
+    setIsCreateOpen(true);
+  }
+
   function viewTicket(ticket: Ticket) {
     setDetailStartsEditing(false);
     setSelectedTicket(ticket);
@@ -134,9 +140,9 @@ function App() {
   function renderPage() {
     switch (page) {
       case 'Knowledge base':
-        return <KnowledgePage onCreate={() => setIsCreateOpen(true)} />;
+        return <KnowledgePage onCreate={() => openCreateTicket()} />;
       case 'Activity':
-        return <ActivityPage token={token} user={user} tickets={filteredTickets} onSelect={setSelectedTicket} onCreate={() => setIsCreateOpen(true)} onNotice={flash} />;
+        return <ActivityPage token={token} user={user} tickets={filteredTickets} onSelect={setSelectedTicket} onCreate={() => openCreateTicket()} onNotice={flash} />;
       case 'Settings':
         return <SettingsPage user={user} departments={departments} onSave={saveProfile} />;
       case 'Users':
@@ -170,7 +176,7 @@ function App() {
             onView={viewTicket}
             onEdit={editTicketFromTable}
             onDelete={(ticket) => void deleteTicketFromTable(ticket)}
-            onCreate={() => setIsCreateOpen(true)}
+            onCreate={() => openCreateTicket()}
             onBack={() => setActivePage('Overview')}
           />
         );
@@ -186,7 +192,7 @@ function App() {
             setStatusFilter={setStatusFilter}
             onSelect={setSelectedTicket}
             onViewAll={() => setActivePage('Tickets')}
-            onCreate={() => setIsCreateOpen(true)}
+            onCreate={() => openCreateTicket()}
             onNotice={flash}
           />
         );
