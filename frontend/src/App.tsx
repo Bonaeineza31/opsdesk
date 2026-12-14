@@ -14,6 +14,7 @@ import { LoadingScreen } from './pages/LoadingScreen';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { TicketsManagePage } from './pages/TicketsManagePage';
 import { TicketsPage } from './pages/TicketsPage';
 import { UsersPage } from './pages/UsersPage';
 import { can } from './policies/permissions';
@@ -33,6 +34,7 @@ function App() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
+  const [detailStartsEditing, setDetailStartsEditing] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const { tickets } = workspace;
@@ -112,6 +114,24 @@ function App() {
     flash('Ticket deleted.');
   }
 
+  function viewTicket(ticket: Ticket) {
+    setDetailStartsEditing(false);
+    setSelectedTicket(ticket);
+  }
+
+  function editTicketFromTable(ticket: Ticket) {
+    setDetailStartsEditing(true);
+    setSelectedTicket(ticket);
+  }
+
+  async function deleteTicketFromTable(ticket: Ticket) {
+    try {
+      await deleteTicket(ticket);
+    } catch (error) {
+      flash(errorMessage(error));
+    }
+  }
+
   function renderPage() {
     switch (page) {
       case 'Knowledge base':
@@ -138,6 +158,21 @@ function App() {
             onAdd={(name) => addDepartment(token, name)}
             onRemove={(name) => removeDepartment(token, name)}
             onNotice={flash}
+          />
+        );
+      case 'Tickets':
+        return (
+          <TicketsManagePage
+            user={user}
+            tickets={pageTickets}
+            query={query}
+            statusFilter={statusFilter}
+            setStatusFilter={setStatusFilter}
+            onView={viewTicket}
+            onEdit={editTicketFromTable}
+            onDelete={(ticket) => void deleteTicketFromTable(ticket)}
+            onCreate={() => setIsCreateOpen(true)}
+            onBack={() => setActivePage('Overview')}
           />
         );
       case 'My tickets':
@@ -221,11 +256,12 @@ function App() {
           ticket={selectedTicket}
           departments={departments}
           canResolve={can(user.role, 'ticket:resolve')}
+          startEditing={detailStartsEditing}
           canEdit={can(user.role, 'ticket:edit')}
           canDelete={can(user.role, 'ticket:delete')}
           onUpdate={updateTicket}
           onDelete={deleteTicket}
-          onClose={() => setSelectedTicket(null)}
+          onClose={() => { setSelectedTicket(null); setDetailStartsEditing(false); }}
         />
       )}
     </div>

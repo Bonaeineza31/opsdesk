@@ -17,12 +17,14 @@ interface TicketDetailProps {
   canDelete: boolean;
   onUpdate: (ticket: Ticket, updates: TicketUpdate) => Promise<Ticket>;
   onDelete: (ticket: Ticket) => Promise<void>;
+  /** Open straight into the edit form (used by the Edit button in the Tickets table). */
+  startEditing?: boolean;
   onClose: () => void;
 }
 
-export function TicketDetail({ ticket, departments, canResolve, canEdit, canDelete, onUpdate, onDelete, onClose }: TicketDetailProps) {
+export function TicketDetail({ ticket, departments, canResolve, canEdit, canDelete, startEditing = false, onUpdate, onDelete, onClose }: TicketDetailProps) {
   const [current, setCurrent] = useState(ticket);
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(startEditing && canEdit);
   const [error, setError] = useState('');
   const [isChangingStatus, setIsChangingStatus] = useState(false);
 

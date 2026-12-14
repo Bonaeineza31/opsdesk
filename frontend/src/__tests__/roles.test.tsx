@@ -187,4 +187,48 @@ describe('role-based screens', () => {
     const drawer = await screen.findByRole('dialog');
     expect(within(drawer).queryByRole('button', { name: 'Mark as resolved' })).toBeNull();
   });
+
+  it('gives admins add, read, edit and delete in the Tickets menu', async () => {
+    const { calls } = mockApi('admin');
+    render(<App />);
+    await screen.findByText(/Good morning, Test/);
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Tickets' }));
+    const table = within(await screen.findByRole('table'));
+    expect(screen.getByRole('button', { name: /Add ticket/ })).toBeTruthy();
+    expect(table.getByRole('button', { name: 'Edit Colleague printer issue' })).toBeTruthy();
+
+    // Edit opens the drawer straight in the edit form.
+    fireEvent.click(table.getByRole('button', { name: 'Edit Colleague printer issue' }));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByRole('heading', { name: 'Edit request' })).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Close ticket details' }));
+
+    // Delete straight from the row.
+    fireEvent.click(table.getByRole('button', { name: 'Delete Colleague printer issue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    await waitFor(() => expect(calls).toContainEqual({ url: '/api/tickets/2', method: 'DELETE' }));
+    await waitFor(() => expect(within(screen.getByRole('table')).queryByText('Colleague printer issue')).toBeNull());
+  });
+
+  it('lets support staff and employees only add and read in the Tickets menu', async () => {
+    for (const role of ['support_staff', 'employee'] as const) {
+      mockApi(role);
+      const { unmount } = render(<App />);
+      await screen.findByText(/Good morning, Test/);
+
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Tickets' }));
+      const table = within(await screen.findByRole('table'));
+      expect(screen.getByRole('button', { name: /Add ticket/ })).toBeTruthy();
+      expect(table.getByText('My own laptop issue')).toBeTruthy();
+      expect(table.queryByRole('button', { name: /^Edit / })).toBeNull();
+      expect(table.queryByRole('button', { name: /^Delete / })).toBeNull();
+
+      fireEvent.click(table.getByText('My own laptop issue'));
+      expect(await screen.findByRole('dialog')).toBeTruthy();
+      unmount();
+      cleanup();
+    }
+  });
 });

@@ -1,7 +1,8 @@
-import { ArrowRight, ChevronDown, Filter, Ticket as TicketIcon } from 'lucide-react';
+import { ArrowRight, ChevronDown, Filter, Pencil, Ticket as TicketIcon, Trash2 } from 'lucide-react';
 import type { StatusFilter, Ticket } from '../../models';
 import { formatDate, formatTicketId } from '../../utils';
 import { PriorityBadge, StatusBadge } from '../common/Badges';
+import { ConfirmButton } from '../common/ConfirmButton';
 
 const STATUS_TABS: { label: string; value: StatusFilter }[] = [
   { label: 'All requests', value: 'all' },
@@ -20,9 +21,15 @@ interface TicketListProps {
   showFilters: boolean;
   /** 'all' for staff (every request), 'own' for employees. */
   scope?: 'own' | 'all';
+  /** Heading shown when `showFilters` is on (defaults to "All requests"). */
+  title?: string;
+  /** Row actions. Leave out for a read-only table. */
+  onEdit?: (ticket: Ticket) => void;
+  onDelete?: (ticket: Ticket) => void;
 }
 
-export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSelect, onViewAll, showFilters, scope = 'own' }: TicketListProps) {
+export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSelect, onViewAll, showFilters, scope = 'own', title, onEdit, onDelete }: TicketListProps) {
+  const hasActions = Boolean(onEdit || onDelete);
   const subtitle = showFilters
     ? (scope === 'all' ? 'Every request submitted across the workspace.' : 'Keep track of your submitted support requests.')
     : (scope === 'all' ? 'Stay in the loop with the latest requests from everyone.' : 'Stay in the loop with your latest support requests.');
@@ -31,7 +38,7 @@ export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSe
     <section className="panel tickets-panel">
       <div className="panel-heading tickets-heading">
         <div>
-          <div className="title-inline"><h2>{showFilters ? 'All requests' : 'Recent requests'}</h2><span className="count-pill">{tickets.length}</span></div>
+          <div className="title-inline"><h2>{title ?? (showFilters ? 'All requests' : 'Recent requests')}</h2><span className="count-pill">{tickets.length}</span></div>
           <p>{subtitle}</p>
         </div>
         <button className="text-button" onClick={onViewAll}>{showFilters ? 'Back to overview' : 'View all requests'} <ArrowRight size={15} /></button>
@@ -48,7 +55,7 @@ export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSe
       )}
       <div className="table-wrap">
         <table>
-          <thead><tr><th>REQUEST</th><th>STATUS</th><th>PRIORITY</th><th>DEPARTMENT</th><th>CREATED</th><th><span className="sr-only">Open request</span></th></tr></thead>
+          <thead><tr><th>REQUEST</th><th>STATUS</th><th>PRIORITY</th><th>DEPARTMENT</th><th>CREATED</th>{hasActions && <th><span className="sr-only">Actions</span></th>}<th><span className="sr-only">Open request</span></th></tr></thead>
           <tbody>
             {tickets.length ? tickets.map((ticket) => (
               <tr key={ticket.id} onClick={() => onSelect(ticket)} tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter') onSelect(ticket); }}>
@@ -57,9 +64,17 @@ export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSe
                 <td><PriorityBadge priority={ticket.priority} /></td>
                 <td><span className="department-cell">{ticket.department}</span></td>
                 <td><span className="date-cell">{formatDate(ticket.createdAt)}</span></td>
+                {hasActions && (
+                  <td onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                    <div className="row-actions">
+                      {onEdit && <button className="action-button" aria-label={`Edit ${ticket.title}`} onClick={() => onEdit(ticket)}><Pencil size={14} /> Edit</button>}
+                      {onDelete && <ConfirmButton className="action-button action-button--danger" ariaLabel={`Delete ${ticket.title}`} confirmLabel="Confirm delete" onConfirm={() => onDelete(ticket)}><Trash2 size={14} /> Delete</ConfirmButton>}
+                    </div>
+                  </td>
+                )}
                 <td><button className="row-arrow" aria-label={`View ${ticket.title}`}><ArrowRight size={16} /></button></td>
               </tr>
-            )) : <tr><td className="empty-row" colSpan={6}>{query ? `No requests match “${query}”.` : 'No requests to show.'}</td></tr>}
+            )) : <tr><td className="empty-row" colSpan={hasActions ? 7 : 6}>{query ? `No requests match “${query}”.` : 'No requests to show.'}</td></tr>}
           </tbody>
         </table>
       </div>

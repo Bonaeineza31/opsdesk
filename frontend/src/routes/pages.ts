@@ -1,6 +1,7 @@
 import {
   Activity,
   BookOpen,
+  ClipboardList,
   Building2,
   LayoutDashboard,
   Settings,
@@ -13,6 +14,7 @@ import { can, type Permission } from '../policies/permissions';
 
 export type PageId =
   | 'Overview'
+  | 'Tickets'
   | 'My tickets'
   | 'Knowledge base'
   | 'Activity'
@@ -32,6 +34,7 @@ export interface PageDefinition {
 
 export const PAGES: PageDefinition[] = [
   { id: 'Overview', icon: LayoutDashboard, section: 'workspace' },
+  { id: 'Tickets', icon: ClipboardList, section: 'workspace' },
   { id: 'My tickets', icon: TicketIcon, section: 'workspace' },
   { id: 'Knowledge base', icon: BookOpen, section: 'workspace' },
   { id: 'Activity', icon: Activity, section: 'tools' },
