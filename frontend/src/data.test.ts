@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterTickets, getTicketCounts, getWeeklyTicketActivity, type Ticket } from './data';
+import { filterTickets, getTicketActivity, getTicketCounts, getWeeklyTicketActivity, type Ticket } from './data';
 
 const tickets: Ticket[] = [
   {
@@ -85,6 +85,22 @@ describe('ticket helpers', () => {
       resolved: 1,
       closed: 1,
     });
+  });
+
+  it('orders recent ticket activity and marks updated tickets', () => {
+    const result = getTicketActivity([
+      { ...tickets[0], createdAt: '2026-12-10T09:00:00.000Z' },
+      {
+        ...tickets[1],
+        createdAt: '2026-12-10T08:00:00.000Z',
+        updatedAt: '2026-12-10T10:00:00.000Z',
+      },
+    ]);
+
+    expect(result.map(({ ticket, kind }) => [ticket.id, kind])).toEqual([
+      ['OPS-2', 'updated'],
+      ['OPS-1', 'created'],
+    ]);
   });
 
   it('builds a seven-day activity series from ticket create and resolution dates', () => {

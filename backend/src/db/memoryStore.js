@@ -53,6 +53,14 @@ function createMemoryStore() {
       return sanitizeUser(user);
     },
 
+    async updateUserProfile(id, { name, department }) {
+      const user = users.find((u) => u.id === id);
+      if (!user) return null;
+      user.name = name;
+      user.department = department;
+      return sanitizeUser(user);
+    },
+
     async createTicket({ title, description, department, priority, createdBy }) {
       const now = new Date().toISOString();
       const ticket = {

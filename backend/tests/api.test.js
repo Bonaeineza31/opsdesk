@@ -169,6 +169,42 @@ test("registration enforces validation, duplicates, and employee role", async ()
   }
 });
 
+test("authenticated users can update their own profile without changing their role", async () => {
+  const ctx = await startTestApp();
+  try {
+    const unauthenticated = await api(ctx.baseUrl, "/api/users/me", {
+      method: "PATCH",
+      body: { name: "Updated Employee", department: "Finance" },
+    });
+    assert.equal(unauthenticated.status, 401);
+
+    const employee = await login(ctx.baseUrl, "employee@acmobility.test", "EmployeePass123!");
+    const updated = await api(ctx.baseUrl, "/api/users/me", {
+      method: "PATCH",
+      token: employee.token,
+      body: { name: "Updated Employee", department: "Finance", role: "admin" },
+    });
+    assert.equal(updated.status, 200);
+    assert.deepEqual(updated.json.user, {
+      id: employee.user.id,
+      name: "Updated Employee",
+      email: employee.user.email,
+      role: "employee",
+      department: "Finance",
+      created_at: employee.user.created_at,
+    });
+
+    const invalidDepartment = await api(ctx.baseUrl, "/api/users/me", {
+      method: "PATCH",
+      token: employee.token,
+      body: { name: "Updated Employee", department: "Engineering" },
+    });
+    assert.equal(invalidDepartment.status, 400);
+  } finally {
+    await ctx.close();
+  }
+});
+
 test("ticket creation, filtering, update, assignment, and deletion", async () => {
   const ctx = await startTestApp();
   try {

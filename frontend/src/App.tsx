@@ -18,11 +18,13 @@ import {
   Laptop,
   Menu,
   Plus,
+  Save,
   Search,
   Settings,
   ShieldCheck,
   Sparkles,
   Ticket as TicketIcon,
+  UserRound,
   X,
 } from 'lucide-react';
 import {
@@ -32,6 +34,7 @@ import {
   getTickets,
   login,
   registerEmployee,
+  updateUserProfile,
   type ApiUser,
   type AuthenticatedSession,
   type DashboardSummary,
@@ -40,6 +43,7 @@ import {
   filterTickets,
   formatDate,
   formatTicketId,
+  getTicketActivity,
   getWeeklyTicketActivity,
   getTicketCounts,
   type Priority,
@@ -48,7 +52,7 @@ import {
   type TicketStatus,
 } from './data';
 
-type Page = 'Overview' | 'My tickets' | 'Knowledge base';
+type Page = 'Overview' | 'My tickets' | 'Activity' | 'Knowledge base' | 'Settings';
 
 const departments = ['IT', 'Operations', 'Fleet', 'Finance', 'HR', 'Customer Support'];
 
@@ -160,6 +164,17 @@ function App() {
     setNotice('');
   }
 
+  async function saveProfile(input: { name: string; department: string }) {
+    if (!session) throw new Error('Please sign in again before updating your profile.');
+    const updatedUser = await updateUserProfile(session.token, input);
+    setSession((current) => current ? { ...current, user: updatedUser } : current);
+    setTickets((current) => current.map((ticket) => (
+      String(ticket.createdById) === String(session.user.id)
+        ? { ...ticket, createdBy: updatedUser.name }
+        : ticket
+    )));
+  }
+
   const todayLabel = new Intl.DateTimeFormat('en-US', {
     weekday: 'long',
     month: 'long',
@@ -225,7 +240,7 @@ function App() {
 
   const user = session.user;
   const displayedTickets = activePage === 'My tickets'
-    ? filteredTickets.filter((ticket) => ticket.createdBy === user.name)
+    ? filteredTickets.filter((ticket) => String(ticket.createdById) === String(user.id))
     : filteredTickets;
   const statusCounts = summary?.by_status ?? counts;
   const totalTickets = summary?.total_tickets ?? tickets.length;
@@ -258,8 +273,8 @@ function App() {
 
         <div className="nav-label tools-label">YOUR TOOLS</div>
         <nav className="primary-nav" aria-label="Tools">
-          <NavItem icon={<Activity size={18} />} label="Activity" onClick={() => setNotice('You’re all caught up on activity.')} />
-          <NavItem icon={<Settings size={18} />} label="Settings" onClick={() => setNotice('Settings will be available when your account is connected.')} />
+          <NavItem icon={<Activity size={18} />} label="Activity" active={activePage === 'Activity'} onClick={() => { setActivePage('Activity'); setSidebarOpen(false); }} />
+          <NavItem icon={<Settings size={18} />} label="Settings" active={activePage === 'Settings'} onClick={() => { setActivePage('Settings'); setSidebarOpen(false); }} />
         </nav>
 
         <div className="sidebar-bottom">
@@ -297,6 +312,14 @@ function App() {
           {notice && <div className="toast" role="status"><Check size={17} />{notice}<button className="toast-close" aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={16} /></button></div>}
           {activePage === 'Knowledge base' ? (
             <KnowledgeBase onCreate={() => setIsCreateOpen(true)} />
+          ) : activePage === 'Activity' ? (
+            <ActivityPage
+              tickets={filteredTickets}
+              onSelect={setSelectedTicket}
+              onCreate={() => setIsCreateOpen(true)}
+            />
+          ) : activePage === 'Settings' ? (
+            <SettingsPage user={user} onSave={saveProfile} />
           ) : (
             <>
               <section className="welcome-row">
@@ -461,6 +484,134 @@ function StatusBadge({ status }: { status: TicketStatus }) {
 
 function PriorityBadge({ priority }: { priority: Priority }) {
   return <span className={`priority-badge priority-${priority}`}><i />{priority[0].toUpperCase() + priority.slice(1)}</span>;
+}
+
+function ActivityPage({ tickets, onSelect, onCreate }: {
+  tickets: Ticket[];
+  onSelect: (ticket: Ticket) => void;
+  onCreate: () => void;
+}) {
+  const activity = getTicketActivity(tickets).slice(0, 20);
+  const formatActivityTime = (date: string) => new Intl.DateTimeFormat('en', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(date));
+
+  return (
+    <section className="activity-page">
+      <div className="welcome-row">
+        <div>
+          <div className="eyebrow"><span className="eyebrow-dot" /> WORKSPACE ACTIVITY</div>
+          <h1>Activity</h1>
+          <p className="welcome-subtitle">Recent ticket creation and update times for requests you can access.</p>
+        </div>
+        <button className="button button-primary new-ticket-button" onClick={onCreate}><Plus size={17} /> New ticket</button>
+      </div>
+      <section className="panel activity-panel">
+        <div className="activity-panel-heading">
+          <div><h2>Recent ticket activity</h2><p>Latest activity first · showing up to 20 requests</p></div>
+          <span className="count-pill">{activity.length}</span>
+        </div>
+        {activity.length ? (
+          <ol className="activity-list">
+            {activity.map(({ ticket, kind, date }) => (
+              <li className="activity-item" key={`${ticket.id}-${kind}`}>
+                <span className="activity-marker"><TicketIcon size={16} /></span>
+                <div className="activity-item-content">
+                  <div className="activity-meta">
+                    <strong>{kind === 'created' ? 'Ticket created' : 'Ticket updated'}</strong>
+                    <time dateTime={date}>{formatActivityTime(date)}</time>
+                  </div>
+                  <button className="activity-ticket-link" onClick={() => onSelect(ticket)}>
+                    <span><strong>{ticket.title}</strong><small>{formatTicketId(ticket.id)} · {ticket.department}</small></span>
+                    <ArrowRight size={16} />
+                  </button>
+                  <div className="activity-badges"><StatusBadge status={ticket.status} /><PriorityBadge priority={ticket.priority} /></div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <div className="activity-empty">
+            <span className="activity-empty-icon"><Activity size={20} /></span>
+            <strong>No ticket activity yet</strong>
+            <p>New requests and their latest updates will appear here.</p>
+            <button className="button button-primary" onClick={onCreate}><Plus size={15} /> Create a request</button>
+          </div>
+        )}
+      </section>
+    </section>
+  );
+}
+
+function SettingsPage({ user, onSave }: {
+  user: ApiUser;
+  onSave: (input: { name: string; department: string }) => Promise<void>;
+}) {
+  const [name, setName] = useState(user.name);
+  const [department, setDepartment] = useState(user.department);
+  const [isSaving, setIsSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSaving(true);
+    setMessage('');
+    setError('');
+    try {
+      await onSave({ name: name.trim(), department });
+      setMessage('Your profile has been saved.');
+    } catch (saveError) {
+      setError(errorMessage(saveError));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <section className="settings-page">
+      <div className="welcome-row">
+        <div>
+          <div className="eyebrow"><span className="eyebrow-dot" /> PERSONAL PREFERENCES</div>
+          <h1>Settings</h1>
+          <p className="welcome-subtitle">Manage the profile details used in your OpsDesk workspace.</p>
+        </div>
+      </div>
+      <div className="settings-grid">
+        <section className="panel settings-account-panel">
+          <div className="settings-panel-heading">
+            <span className="settings-icon"><UserRound size={18} /></span>
+            <div><h2>Account</h2><p>Your sign-in and access details</p></div>
+          </div>
+          <div className="settings-user-summary">
+            <span className="avatar settings-avatar">{userInitials(user.name)}</span>
+            <div><strong>{user.name}</strong><span>{roleLabel(user.role)}</span></div>
+          </div>
+          <dl className="settings-account-details">
+            <div><dt>Email address</dt><dd>{user.email}</dd></div>
+            <div><dt>Access role</dt><dd>{roleLabel(user.role)}</dd></div>
+          </dl>
+        </section>
+        <section className="panel settings-profile-panel">
+          <div className="settings-panel-heading">
+            <span className="settings-icon"><Settings size={18} /></span>
+            <div><h2>Profile details</h2><p>Update how your profile appears to your team</p></div>
+          </div>
+          <form className="settings-form" onSubmit={submit}>
+            <label>Full name<input value={name} onChange={(event) => setName(event.target.value)} required maxLength={120} /></label>
+            <label>Department<select value={department} onChange={(event) => setDepartment(event.target.value)}>{departments.map((item) => <option key={item}>{item}</option>)}</select></label>
+            {error && <p className="settings-feedback settings-feedback--error" role="alert">{error}</p>}
+            {message && <p className="settings-feedback" role="status"><Check size={15} />{message}</p>}
+            <div className="settings-form-actions"><span><ShieldCheck size={14} /> Changes are saved to your account.</span><button className="button button-primary" disabled={isSaving}><Save size={15} />{isSaving ? 'Saving…' : 'Save changes'}</button></div>
+          </form>
+        </section>
+      </div>
+    </section>
+  );
 }
 
 function CreateTicketModal({ onClose, onCreate, isSubmitting }: { onClose: () => void; onCreate: (event: FormEvent<HTMLFormElement>) => void; isSubmitting: boolean }) {

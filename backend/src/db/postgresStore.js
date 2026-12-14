@@ -75,6 +75,17 @@ function createPostgresStore(pool) {
       return sanitizeUser(rows[0] || null);
     },
 
+    async updateUserProfile(id, { name, department }) {
+      const { rows } = await pool.query(
+        `UPDATE users
+         SET name = $1, department = $2
+         WHERE id = $3
+         RETURNING id, name, email, role, department, created_at`,
+        [name, department, id]
+      );
+      return sanitizeUser(rows[0] || null);
+    },
+
     async createTicket({ title, description, department, priority, createdBy }) {
       const { rows } = await pool.query(
         `INSERT INTO tickets (title, description, department, priority, status, created_by, assigned_to)

@@ -4,6 +4,7 @@ export type Priority = 'low' | 'medium' | 'high' | 'critical';
 export interface Ticket {
   id: string;
   recordId?: number | string;
+  createdById?: number | string;
   title: string;
   description: string;
   department: string;
@@ -48,6 +49,26 @@ export function formatDate(date: string): string {
 export function formatTicketId(id: string): string {
   if (/^OPS-/i.test(id)) return id;
   return `OPS-${id.padStart(4, '0')}`;
+}
+
+export interface TicketActivity {
+  ticket: Ticket;
+  kind: 'created' | 'updated';
+  date: string;
+}
+
+export function getTicketActivity(tickets: Ticket[]): TicketActivity[] {
+  return tickets.map((ticket): TicketActivity => {
+    const isUpdated = Boolean(
+      ticket.updatedAt &&
+      new Date(ticket.updatedAt).getTime() > new Date(ticket.createdAt).getTime(),
+    );
+    return {
+      ticket,
+      kind: isUpdated ? 'updated' : 'created',
+      date: isUpdated && ticket.updatedAt ? ticket.updatedAt : ticket.createdAt,
+    };
+  }).sort((left, right) => new Date(right.date).getTime() - new Date(left.date).getTime());
 }
 
 export function getWeeklyTicketActivity(tickets: Ticket[], today = new Date()) {

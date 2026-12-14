@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getCurrentUser, getTickets, mapApiTicket, type ApiUser } from './api';
+import { getCurrentUser, getTickets, mapApiTicket, updateUserProfile, type ApiUser } from './api';
 
 const employee: ApiUser = {
   id: 7,
@@ -43,6 +43,7 @@ describe('OpsDesk API adapter', () => {
     expect(ticket).toMatchObject({
       id: 'OPS-0012',
       recordId: 12,
+      createdById: 7,
       createdBy: 'Demo Employee',
       assignee: 'Demo Support',
       status: 'in_progress',
@@ -120,6 +121,30 @@ describe('OpsDesk API adapter', () => {
 
     await expect(getCurrentUser('test-token')).rejects.toThrow(
       'The OpsDesk API is unavailable (HTTP 502). Check that the backend is running.',
+    );
+  });
+
+  it('updates the authenticated user profile through the API', async () => {
+    const updatedUser = { ...employee, name: 'Updated Employee', department: 'Finance' };
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ user: updatedUser }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(updateUserProfile('test-token', {
+      name: 'Updated Employee',
+      department: 'Finance',
+    })).resolves.toEqual(updatedUser);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/users/me',
+      expect.objectContaining({
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test-token',
+        },
+        body: JSON.stringify({ name: 'Updated Employee', department: 'Finance' }),
+      }),
     );
   });
 });
