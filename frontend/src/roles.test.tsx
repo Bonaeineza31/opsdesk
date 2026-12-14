@@ -1,0 +1,139 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import App from './App';
+import { can } from './permissions';
+import { pagesForRole } from './routes/pages';
+
+function makeUser(role: 'employee' | 'support_staff' | 'admin', id = 1) {
+  return { id, name: `Test ${role}`, email: `${role}@example.test`, role, department: 'IT' };
+}
+
+const ownTicket = {
+  id: 1, title: 'My own laptop issue', description: 'd', department: 'IT', priority: 'low',
+  status: 'open', created_by: 1, assigned_to: null,
+  created_at: '2026-12-10T09:00:00.000Z', updated_at: '2026-12-10T09:00:00.000Z',
+};
+const otherTicket = { ...ownTicket, id: 2, title: 'Colleague printer issue', created_by: 99 };
+
+function mockApi(role: 'employee' | 'support_staff' | 'admin') {
+  const user = makeUser(role);
+  const calls: { url: string; method: string }[] = [];
+  const fetchMock = vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    calls.push({ url: input, method });
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    if (input === '/api/auth/me') return json({ user });
+    if (input === '/api/departments') return json({ departments: ['IT', 'Legal'] });
+    if (input === '/api/tickets') return json({ tickets: role === 'employee' ? [ownTicket] : [ownTicket, otherTicket] });
+    if (input === '/api/users' && method === 'GET') {
+      return json({ users: [user, { id: 99, name: 'Colleague', email: 'c@example.test', role: 'employee', department: 'Fleet' }] });
+    }
+    if (input === '/api/dashboard/summary') {
+      return json({ total_tickets: 2, unresolved_tickets: 2, resolved_tickets: 0, by_status: { open: 2, in_progress: 0, resolved: 0, closed: 0 }, by_priority: {}, by_department: {} });
+    }
+    if (input === '/api/tickets/2' && method === 'DELETE') return json({ message: 'Ticket deleted' });
+    if (input === '/api/users/99' && method === 'DELETE') return json({ message: 'User deleted' });
+    if (input === '/api/departments' && method === 'POST') return json({ department: 'Legal', departments: ['IT', 'Legal'] }, 201);
+    return json({ error: 'Unexpected request' }, 404);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  window.localStorage.setItem('opsdesk_token', 'test-token');
+  return { fetchMock, calls };
+}
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe('role permissions', () => {
+  it('limits ticket edit, delete and user management to admins', () => {
+    expect(can('admin', 'ticket:edit')).toBe(true);
+    expect(can('admin', 'ticket:delete')).toBe(true);
+    expect(can('admin', 'user:manage')).toBe(true);
+    expect(can('admin', 'department:create')).toBe(true);
+
+    expect(can('support_staff', 'ticket:create')).toBe(true);
+    expect(can('support_staff', 'ticket:viewAll')).toBe(true);
+    expect(can('support_staff', 'ticket:edit')).toBe(false);
+    expect(can('support_staff', 'ticket:delete')).toBe(false);
+    expect(can('support_staff', 'user:manage')).toBe(false);
+
+    expect(can('employee', 'ticket:viewAll')).toBe(false);
+  });
+
+  it('only shows the admin pages to admins', () => {
+    expect(pagesForRole('admin').map((page) => page.id)).toEqual(expect.arrayContaining(['Users', 'Departments']));
+    expect(pagesForRole('support_staff').map((page) => page.id)).not.toContain('Users');
+    expect(pagesForRole('employee').map((page) => page.id)).not.toContain('Departments');
+  });
+});
+
+describe('role-based screens', () => {
+  it('lets support staff read every request but not edit or delete', async () => {
+    mockApi('support_staff');
+    render(<App />);
+    await screen.findByText(/Good morning, Test/);
+
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(within(nav).getByRole('button', { name: /All requests/ })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Administration' })).toBeNull();
+
+    fireEvent.click(within(nav).getByRole('button', { name: /All requests/ }));
+    const table = within(await screen.findByRole('table'));
+    expect(table.getByText('Colleague printer issue')).toBeTruthy();
+    expect(table.getByText('My own laptop issue')).toBeTruthy();
+
+    fireEvent.click(table.getByText('Colleague printer issue'));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).queryByRole('button', { name: /Edit/ })).toBeNull();
+    expect(within(drawer).queryByRole('button', { name: /Delete/ })).toBeNull();
+  });
+
+  it('keeps employees to their own requests and hides admin pages', async () => {
+    mockApi('employee');
+    render(<App />);
+    await screen.findByText(/Good morning, Test/);
+    expect(screen.getByRole('button', { name: /My tickets/ })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Administration' })).toBeNull();
+    expect(screen.queryByText('Colleague printer issue')).toBeNull();
+  });
+
+  it('lets an admin delete a ticket', async () => {
+    const { calls } = mockApi('admin');
+    render(<App />);
+    await screen.findByText(/Good morning, Test/);
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: /All requests/ }));
+    fireEvent.click(within(await screen.findByRole('table')).getByText('Colleague printer issue'));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByRole('button', { name: /Edit/ })).toBeTruthy();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: /Delete/ }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Yes, delete' }));
+
+    await waitFor(() => expect(calls).toContainEqual({ url: '/api/tickets/2', method: 'DELETE' }));
+    await waitFor(() => expect(within(screen.getByRole('table')).queryByText('Colleague printer issue')).toBeNull());
+  });
+
+  it('lets an admin manage users and add departments', async () => {
+    const { calls } = mockApi('admin');
+    render(<App />);
+    await screen.findByText(/Good morning, Test/);
+
+    const admin = within(screen.getByRole('navigation', { name: 'Administration' }));
+    fireEvent.click(admin.getByRole('button', { name: 'Users' }));
+    expect(await screen.findByText('Colleague')).toBeTruthy();
+    // You can't delete your own account.
+    expect(screen.getByRole('button', { name: /Delete Test admin/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Delete Colleague/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    await waitFor(() => expect(calls).toContainEqual({ url: '/api/users/99', method: 'DELETE' }));
+
+    fireEvent.click(admin.getByRole('button', { name: 'Departments' }));
+    fireEvent.change(await screen.findByLabelText('Department name'), { target: { value: 'Legal' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add department/ }));
+    await waitFor(() => expect(calls).toContainEqual({ url: '/api/departments', method: 'POST' }));
+  });
+});

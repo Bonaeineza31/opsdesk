@@ -6,6 +6,7 @@ function createMemoryStore() {
   let nextTicketId = 1;
   const users = [];
   const tickets = [];
+  const departments = [...DEPARTMENTS];
 
   return {
     type: "memory",
@@ -40,6 +41,48 @@ function createMemoryStore() {
       };
       users.push(user);
       return sanitizeUser(user);
+    },
+
+    async listDepartments() {
+      return [...departments];
+    },
+
+    async createDepartment(name) {
+      if (departments.some((d) => d.toLowerCase() === name.toLowerCase())) {
+        const err = new Error("Duplicate department");
+        err.code = "23505";
+        throw err;
+      }
+      departments.push(name);
+      return name;
+    },
+
+    async updateUser(id, { name, email, role, department, passwordHash }) {
+      const user = users.find((u) => u.id === id);
+      if (!user) return null;
+      if (email !== undefined && users.some((u) => u.id !== id && u.email === email)) {
+        const err = new Error("Duplicate email");
+        err.code = "23505";
+        throw err;
+      }
+      if (name !== undefined) user.name = name;
+      if (email !== undefined) user.email = email;
+      if (role !== undefined) user.role = role;
+      if (department !== undefined) user.department = department;
+      if (passwordHash !== undefined) user.password_hash = passwordHash;
+      return sanitizeUser(user);
+    },
+
+    async deleteUser(id) {
+      const index = users.findIndex((u) => u.id === id);
+      if (index === -1) return false;
+      users.splice(index, 1);
+      // Mirror the database foreign keys: drop their tickets, unassign the rest.
+      for (let i = tickets.length - 1; i >= 0; i -= 1) {
+        if (tickets[i].created_by === id) tickets.splice(i, 1);
+        else if (tickets[i].assigned_to === id) tickets[i].assigned_to = null;
+      }
+      return true;
     },
 
     async listUsers() {
@@ -131,7 +174,7 @@ function createMemoryStore() {
     async getDashboardSummary() {
       const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0]));
       const byPriority = Object.fromEntries(PRIORITIES.map((p) => [p, 0]));
-      const byDepartment = Object.fromEntries(DEPARTMENTS.map((d) => [d, 0]));
+      const byDepartment = Object.fromEntries(departments.map((d) => [d, 0]));
 
       for (const t of tickets) {
         if (byStatus[t.status] !== undefined) byStatus[t.status] += 1;

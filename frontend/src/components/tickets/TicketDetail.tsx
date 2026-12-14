@@ -1,0 +1,74 @@
+import { useState } from 'react';
+import { Clock3, Pencil, Ticket as TicketIcon, Trash2, X } from 'lucide-react';
+import type { Ticket, TicketUpdate } from '../../models';
+import { errorMessage, formatDate, formatTicketId } from '../../utils';
+import { PriorityBadge, StatusBadge } from '../common/Badges';
+import { ConfirmButton } from '../common/ConfirmButton';
+import { ModalBackdrop } from '../common/ModalBackdrop';
+import { TicketEditForm } from './TicketEditForm';
+
+interface TicketDetailProps {
+  ticket: Ticket;
+  departments: string[];
+  /** Admin-only abilities. Support staff and employees get a read-only view. */
+  canEdit: boolean;
+  canDelete: boolean;
+  onUpdate: (ticket: Ticket, updates: TicketUpdate) => Promise<Ticket>;
+  onDelete: (ticket: Ticket) => Promise<void>;
+  onClose: () => void;
+}
+
+export function TicketDetail({ ticket, departments, canEdit, canDelete, onUpdate, onDelete, onClose }: TicketDetailProps) {
+  const [current, setCurrent] = useState(ticket);
+  const [isEditing, setIsEditing] = useState(false);
+  const [error, setError] = useState('');
+
+  async function save(updates: TicketUpdate) {
+    setCurrent(await onUpdate(current, updates));
+    setIsEditing(false);
+  }
+
+  async function remove() {
+    setError('');
+    try {
+      await onDelete(current);
+      onClose();
+    } catch (deleteError) {
+      setError(errorMessage(deleteError));
+    }
+  }
+
+  return (
+    <ModalBackdrop onClose={onClose}>
+      <aside className="detail-drawer" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+        <div className="detail-top"><span className="detail-id">{formatTicketId(current.id)}</span><button className="icon-button" aria-label="Close ticket details" onClick={onClose}><X size={19} /></button></div>
+        <div className="detail-title-icon"><TicketIcon size={20} /></div>
+
+        {isEditing ? (
+          <>
+            <h2 id="detail-title">Edit request</h2>
+            <TicketEditForm ticket={current} departments={departments} onSave={save} onCancel={() => setIsEditing(false)} />
+          </>
+        ) : (
+          <>
+            <h2 id="detail-title">{current.title}</h2>
+            <p className="detail-description">{current.description}</p>
+            <div className="detail-badges"><StatusBadge status={current.status} /><PriorityBadge priority={current.priority} /></div>
+            <div className="detail-separator" />
+            <div className="detail-section-title">Request details</div>
+            <dl className="detail-list"><div><dt>Department</dt><dd>{current.department}</dd></div><div><dt>Created by</dt><dd>{current.createdBy}</dd></div><div><dt>Assigned to</dt><dd>{current.assignee ?? 'Awaiting assignment'}</dd></div><div><dt>Created</dt><dd>{formatDate(current.createdAt)}</dd></div></dl>
+            <div className="detail-update"><div className="update-avatar">O</div><div><strong>OpsDesk Support</strong><p>We’ll notify you as soon as there’s an update on this request.</p><span><Clock3 size={12} /> Just now</span></div></div>
+            {error && <p className="settings-feedback settings-feedback--error" role="alert">{error}</p>}
+            {(canEdit || canDelete) && (
+              <div className="detail-admin-actions">
+                {canEdit && <button className="button button-quiet" onClick={() => setIsEditing(true)}><Pencil size={15} /> Edit</button>}
+                {canDelete && <ConfirmButton className="button button-danger" confirmLabel="Yes, delete" onConfirm={remove}><Trash2 size={15} /> Delete</ConfirmButton>}
+              </div>
+            )}
+            <button className="button button-primary detail-close-button" onClick={onClose}>Done</button>
+          </>
+        )}
+      </aside>
+    </ModalBackdrop>
+  );
+}

@@ -1,5 +1,5 @@
 const express = require("express");
-const { DEPARTMENTS, PRIORITIES, STATUSES } = require("../config/constants");
+const { PRIORITIES, STATUSES } = require("../config/constants");
 const { isNonEmptyString, parsePositiveInt } = require("../utils/validation");
 
 function createTicketsRouter({ store, authenticate, requireRole }) {
@@ -17,9 +17,10 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
       if (!isNonEmptyString(description)) {
         return res.status(400).json({ error: "Description is required" });
       }
-      if (!DEPARTMENTS.includes(department)) {
+      const departments = await store.listDepartments();
+      if (!departments.includes(department)) {
         return res.status(400).json({
-          error: `Invalid department. Allowed: ${DEPARTMENTS.join(", ")}`,
+          error: `Invalid department. Allowed: ${departments.join(", ")}`,
         });
       }
       if (!PRIORITIES.includes(priority)) {
@@ -113,9 +114,10 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         updates.description = description.trim();
       }
       if (department !== undefined) {
-        if (!DEPARTMENTS.includes(department)) {
+        const departments = await store.listDepartments();
+        if (!departments.includes(department)) {
           return res.status(400).json({
-            error: `Invalid department. Allowed: ${DEPARTMENTS.join(", ")}`,
+            error: `Invalid department. Allowed: ${departments.join(", ")}`,
           });
         }
         updates.department = department;

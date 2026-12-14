@@ -1,0 +1,40 @@
+/* Admin / role-specific UI: user management, departments, ticket edit + delete. */
+
+.button-danger { border: 1px solid #f3d9d7; color: #ae4c4c; background: #fff7f6; }
+.button-danger:hover { background: #ffecea; }
+
+.confirm-inline { display: inline-flex; align-items: center; gap: 6px; }
+.confirm-inline button { height: 30px; padding: 0 10px; border-radius: 7px; font-size: 10px; font-weight: 600; }
+.confirm-yes { color: #fff; border: 1px solid #c25a5a; background: #c25a5a; }
+.confirm-yes:hover { background: #ae4c4c; }
+.confirm-no { color: #66677b; border: 1px solid #e7e7ee; background: #fff; }
+
+.detail-admin-actions { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.detail-admin-actions .button { height: 34px; }
+.ticket-edit-form { margin-top: 10px; overflow-y: auto; }
+
+.static-row { cursor: default; }
+tbody tr.static-row:hover { background: transparent; }
+.user-avatar { width: 30px; height: 30px; flex-shrink: 0; color: #624d99; background: #e8ddff; }
+.role-badge { display: inline-block; padding: 4px 8px; border-radius: 20px; font-size: 9px; font-weight: 600; }
+.role-admin { color: #7a4cc2; background: #f3ecff; }
+.role-support_staff { color: #5783c5; background: #eef5ff; }
+.role-employee { color: #808191; background: #f0f0f4; }
+
+.row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.action-button { height: 30px; display: inline-flex; align-items: center; gap: 5px; padding: 0 10px; color: #66677b; border: 1px solid #e7e7ee; border-radius: 7px; background: #fff; font-size: 10px; font-weight: 600; }
+.action-button:hover:not(:disabled) { color: #7964e8; border-color: #dcd6fb; background: #faf9ff; }
+.action-button--danger { color: #ae4c4c; border-color: #f3d9d7; }
+.action-button--danger:hover:not(:disabled) { color: #ae4c4c; border-color: #eab9b5; background: #fff7f6; }
+.action-button:disabled { opacity: .45; cursor: not-allowed; }
+
+.admin-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+.panel .admin-error { margin: 0 18px 12px; }
+
+.department-list { display: grid; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; }
+.department-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #eeeef4; border-radius: 8px; background: #fcfcfe; color: #424256; font-size: 11px; font-weight: 600; }
+.department-list small { color: #9a9bab; font-size: 9px; font-weight: 400; }
+
+@media (max-width: 680px) {
+  .row-actions { justify-content: flex-start; }
+}

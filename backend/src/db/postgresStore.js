@@ -29,6 +29,20 @@ function createPostgresStore(pool) {
       } else {
         console.log("[db] PostgreSQL tables (users, tickets) already exist.");
       }
+
+      // Departments are admin-managed, so they live in a table instead of a fixed CHECK list.
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS departments (
+          id SERIAL PRIMARY KEY,
+          name VARCHAR(64) NOT NULL UNIQUE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await pool.query(
+        "INSERT INTO departments (name) SELECT unnest($1::text[]) ON CONFLICT (name) DO NOTHING",
+        [DEPARTMENTS]
+      );
+      await pool.query("ALTER TABLE tickets DROP CONSTRAINT IF EXISTS tickets_department_check");
     },
 
     async findUserByEmail(email) {
@@ -55,6 +69,44 @@ function createPostgresStore(pool) {
         [name, email, passwordHash, role, department]
       );
       return sanitizeUser(rows[0]);
+    },
+
+    async listDepartments() {
+      const { rows } = await pool.query("SELECT name FROM departments ORDER BY id ASC");
+      return rows.map((row) => row.name);
+    },
+
+    async createDepartment(name) {
+      const { rows } = await pool.query(
+        "INSERT INTO departments (name) VALUES ($1) RETURNING name",
+        [name]
+      );
+      return rows[0].name;
+    },
+
+    async updateUser(id, { name, email, role, department, passwordHash }) {
+      const fields = { name, email, role, department, password_hash: passwordHash };
+      const setClauses = [];
+      const params = [];
+      for (const [column, value] of Object.entries(fields)) {
+        if (value !== undefined) {
+          params.push(value);
+          setClauses.push(`${column} = $${params.length}`);
+        }
+      }
+      if (setClauses.length === 0) return this.findUserById(id);
+      params.push(id);
+      const { rows } = await pool.query(
+        `UPDATE users SET ${setClauses.join(", ")} WHERE id = $${params.length}
+         RETURNING id, name, email, role, department, created_at`,
+        params
+      );
+      return sanitizeUser(rows[0] || null);
+    },
+
+    async deleteUser(id) {
+      const { rowCount } = await pool.query("DELETE FROM users WHERE id = $1", [id]);
+      return rowCount > 0;
     },
 
     async listUsers() {
@@ -185,6 +237,7 @@ function createPostgresStore(pool) {
     },
 
     async getDashboardSummary() {
+      const departments = await this.listDepartments();
       const [statusRes, priorityRes, deptRes] = await Promise.all([
         pool.query("SELECT status, COUNT(*)::int AS count FROM tickets GROUP BY status"),
         pool.query("SELECT priority, COUNT(*)::int AS count FROM tickets GROUP BY priority"),
@@ -201,7 +254,7 @@ function createPostgresStore(pool) {
         byPriority[row.priority] = row.count;
       }
 
-      const byDepartment = Object.fromEntries(DEPARTMENTS.map((d) => [d, 0]));
+      const byDepartment = Object.fromEntries(departments.map((d) => [d, 0]));
       for (const row of deptRes.rows) {
         byDepartment[row.department] = row.count;
       }

@@ -1,0 +1,42 @@
+import type { FormEvent } from 'react';
+import { Plus, ShieldCheck, Sparkles, X } from 'lucide-react';
+import type { Priority, TicketInput } from '../../models';
+import { ModalBackdrop } from '../common/ModalBackdrop';
+
+interface CreateTicketModalProps {
+  departments: string[];
+  isSubmitting: boolean;
+  onClose: () => void;
+  onCreate: (input: TicketInput) => void;
+}
+
+export function CreateTicketModal({ departments, isSubmitting, onClose, onCreate }: CreateTicketModalProps) {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    onCreate({
+      title: String(form.get('title')).trim(),
+      description: String(form.get('description')).trim(),
+      department: String(form.get('department')),
+      priority: String(form.get('priority')) as Priority,
+    });
+  }
+
+  return (
+    <ModalBackdrop onClose={onClose}>
+      <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="create-title">
+        <div className="modal-heading"><div className="modal-icon"><Sparkles size={19} /></div><button className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={19} /></button><h2 id="create-title">Create a support request</h2><p>Tell us what you need help with and we’ll take it from here.</p></div>
+        <form className="ticket-form" onSubmit={submit}>
+          <label>Request title<input name="title" placeholder="e.g. Can't access my email" required maxLength={100} /></label>
+          <label>Description<textarea name="description" placeholder="Share a few details to help us resolve this faster..." required rows={4} maxLength={1000} /></label>
+          <div className="form-row">
+            <label>Department<select name="department" defaultValue={departments.includes('IT') ? 'IT' : departments[0]}>{departments.map((department) => <option key={department}>{department}</option>)}</select></label>
+            <label>Priority<select name="priority" defaultValue="medium"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
+          </div>
+          <div className="form-note"><ShieldCheck size={15} /> Your request will only be visible to you and the support team.</div>
+          <div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={isSubmitting}>Cancel</button><button type="submit" className="button button-primary" disabled={isSubmitting}><Plus size={16} /> {isSubmitting ? 'Submitting…' : 'Submit request'}</button></div>
+        </form>
+      </section>
+    </ModalBackdrop>
+  );
+}
