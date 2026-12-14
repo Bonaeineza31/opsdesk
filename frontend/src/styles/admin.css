@@ -40,3 +40,11 @@ tbody tr.static-row:hover { background: transparent; }
 }
 
 .department-meta { display: flex; align-items: center; gap: 12px; }
+
+/* Activity log */
+.header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.activity-description { margin: 6px 0 0; color: #66677b; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.activity-fallback { margin: 12px 0 0; padding: 8px 10px; color: #8a6d2f; border: 1px solid #f3e5c3; border-radius: 7px; background: #fffaf0; font-size: 10px; }
+.activity-ticket-link--static { cursor: default; }
+.activity-actor { color: #9a9bab; font-size: 9px; }
+.activity-actions { display: inline-flex; gap: 6px; margin-left: auto; }

@@ -116,7 +116,7 @@ function App() {
       case 'Knowledge base':
         return <KnowledgePage onCreate={() => setIsCreateOpen(true)} />;
       case 'Activity':
-        return <ActivityPage tickets={filteredTickets} onSelect={setSelectedTicket} onCreate={() => setIsCreateOpen(true)} />;
+        return <ActivityPage token={token} user={user} tickets={filteredTickets} onSelect={setSelectedTicket} onCreate={() => setIsCreateOpen(true)} onNotice={flash} />;
       case 'Settings':
         return <SettingsPage user={user} departments={departments} onSave={saveProfile} />;
       case 'Users':

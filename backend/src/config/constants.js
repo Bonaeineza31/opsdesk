@@ -11,7 +11,7 @@ const PRIORITIES = ["low", "medium", "high", "critical"];
 
 const STATUSES = ["open", "in_progress", "resolved", "closed"];
 
-const ACTIVITY_TYPES = ["ticket_created", "ticket_updated", "status_changed", "ticket_assigned"];
+const ACTIVITY_TYPES = ["ticket_created", "ticket_updated", "status_changed", "ticket_assigned", "note"];
 
 const ROLES = ["employee", "support_staff", "admin"];
 

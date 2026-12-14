@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { DEPARTMENTS, PRIORITIES, STATUSES } = require("../config/constants");
+const { ACTIVITY_TYPES, DEPARTMENTS, PRIORITIES, STATUSES } = require("../config/constants");
 const { sanitizeUser } = require("../utils/password");
 
 function createPostgresStore(pool) {
@@ -12,11 +12,8 @@ function createPostgresStore(pool) {
         SELECT
           to_regclass('public.users') AS users_table,
           to_regclass('public.tickets') AS tickets_table,
-<<<<<<< HEAD
-          to_regclass('public.departments') AS departments_table
-=======
+          to_regclass('public.departments') AS departments_table,
           to_regclass('public.ticket_activity') AS activity_table
->>>>>>> main
       `);
       const status = rows[0] || {};
       const departmentsAreNew = !status.departments_table;
@@ -54,6 +51,13 @@ function createPostgresStore(pool) {
         );
       }
       await pool.query("ALTER TABLE tickets DROP CONSTRAINT IF EXISTS tickets_department_check");
+
+      // Allow every activity type (including manual notes) on databases created before 'note' existed.
+      const allowedTypes = ACTIVITY_TYPES.map((type) => `'${type}'`).join(", ");
+      await pool.query("ALTER TABLE ticket_activity DROP CONSTRAINT IF EXISTS ticket_activity_type_check");
+      await pool.query(
+        `ALTER TABLE ticket_activity ADD CONSTRAINT ticket_activity_type_check CHECK (type IN (${allowedTypes}))`
+      );
     },
 
     async findUserByEmail(email) {
@@ -293,6 +297,47 @@ function createPostgresStore(pool) {
         params
       );
       return rows;
+    },
+
+    async findActivityById(id) {
+      const { rows } = await pool.query(
+        `SELECT a.id, a.ticket_id, t.title AS ticket_title, t.created_by AS ticket_created_by,
+                a.actor_id, u.name AS actor_name, a.type, a.details, a.created_at
+         FROM ticket_activity a
+         JOIN tickets t ON t.id = a.ticket_id
+         LEFT JOIN users u ON u.id = a.actor_id
+         WHERE a.id = $1
+         LIMIT 1`,
+        [id]
+      );
+      return rows[0] || null;
+    },
+
+    async updateActivity(id, { type, details }) {
+      const setClauses = [];
+      const params = [];
+      if (type !== undefined) {
+        params.push(type);
+        setClauses.push(`type = $${params.length}`);
+      }
+      if (details !== undefined) {
+        params.push(JSON.stringify(details));
+        setClauses.push(`details = $${params.length}::jsonb`);
+      }
+      if (setClauses.length > 0) {
+        params.push(id);
+        const { rowCount } = await pool.query(
+          `UPDATE ticket_activity SET ${setClauses.join(", ")} WHERE id = $${params.length}`,
+          params
+        );
+        if (rowCount === 0) return null;
+      }
+      return this.findActivityById(id);
+    },
+
+    async deleteActivity(id) {
+      const { rowCount } = await pool.query("DELETE FROM ticket_activity WHERE id = $1", [id]);
+      return rowCount > 0;
     },
 
     async getDashboardSummary() {

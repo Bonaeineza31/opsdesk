@@ -1,10 +1,6 @@
 const express = require("express");
-<<<<<<< HEAD
 const { PRIORITIES, STATUSES } = require("../config/constants");
-=======
-const { DEPARTMENTS, PRIORITIES, STATUSES } = require("../config/constants");
 const { parseLimit } = require("../utils/validation");
->>>>>>> main
 const { isNonEmptyString, parsePositiveInt } = require("../utils/validation");
 
 function createTicketsRouter({ store, authenticate, requireRole }) {

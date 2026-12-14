@@ -1,17 +1,55 @@
-import { Activity, ArrowRight, Plus, Ticket as TicketIcon } from 'lucide-react';
-import { PriorityBadge, StatusBadge } from '../components/common/Badges';
+import { useMemo, useState } from 'react';
+import { Activity, MessageSquarePlus, Plus } from 'lucide-react';
+import { ActivityItem } from '../components/activity/ActivityItem';
+import { ActivityNoteModal } from '../components/activity/ActivityNoteModal';
 import { PageHeader } from '../components/common/PageHeader';
-import type { Ticket } from '../models';
-import { formatDateTime, formatTicketId, getTicketActivity } from '../utils';
+import { useActivity } from '../hooks';
+import type { ActivityEntry, ApiUser, Ticket } from '../models';
+import { can } from '../policies/permissions';
+import { activityFromTickets, errorMessage } from '../utils';
 
 interface ActivityPageProps {
+  token: string;
+  user: ApiUser;
   tickets: Ticket[];
   onSelect: (ticket: Ticket) => void;
   onCreate: () => void;
+  onNotice: (message: string) => void;
 }
 
-export function ActivityPage({ tickets, onSelect, onCreate }: ActivityPageProps) {
-  const activity = getTicketActivity(tickets).slice(0, 20);
+export function ActivityPage({ token, user, tickets, onSelect, onCreate, onNotice }: ActivityPageProps) {
+  const { entries, isLoading, error, add, edit, remove } = useActivity(token);
+  const [editing, setEditing] = useState<ActivityEntry | 'new' | null>(null);
+
+  // If the activity log can't be loaded, show what we can work out from the tickets (read-only).
+  const isFallback = Boolean(error);
+  const shown = useMemo(
+    () => (isFallback ? activityFromTickets(tickets) : entries).slice(0, 50),
+    [isFallback, tickets, entries],
+  );
+  const ticketFor = (entry: ActivityEntry) => tickets.find((ticket) => String(ticket.recordId) === String(entry.ticket_id));
+
+  const canAdd = !isFallback && can(user.role, 'activity:create') && tickets.length > 0;
+  const canManage = !isFallback && can(user.role, 'activity:manage');
+
+  async function save(input: { ticketId: number | string; message: string }) {
+    if (editing && editing !== 'new') {
+      await edit(editing.id, { details: { message: input.message } });
+      onNotice('Note updated.');
+    } else {
+      await add({ ticket_id: input.ticketId, type: 'note', details: { message: input.message } });
+      onNotice('Note added.');
+    }
+  }
+
+  async function removeEntry(entry: ActivityEntry) {
+    try {
+      await remove(entry.id);
+      onNotice('Activity deleted.');
+    } catch (deleteError) {
+      onNotice(errorMessage(deleteError));
+    }
+  }
 
   return (
     <section className="activity-page">
@@ -19,41 +57,52 @@ export function ActivityPage({ tickets, onSelect, onCreate }: ActivityPageProps)
         eyebrow="WORKSPACE ACTIVITY"
         title="Activity"
         subtitle="Recent ticket creation and update times for requests you can access."
-        action={<button className="button button-primary new-ticket-button" onClick={onCreate}><Plus size={17} /> New ticket</button>}
+        action={
+          <div className="header-actions">
+            {canAdd && <button className="button button-quiet new-ticket-button" onClick={() => setEditing('new')}><MessageSquarePlus size={16} /> Add note</button>}
+            <button className="button button-primary new-ticket-button" onClick={onCreate}><Plus size={17} /> New ticket</button>
+          </div>
+        }
       />
       <section className="panel activity-panel">
         <div className="activity-panel-heading">
-          <div><h2>Recent ticket activity</h2><p>Latest activity first · showing up to 20 requests</p></div>
-          <span className="count-pill">{activity.length}</span>
+          <div><h2>Recent ticket activity</h2><p>Latest activity first · showing up to 50 entries</p></div>
+          <span className="count-pill">{shown.length}</span>
         </div>
-        {activity.length ? (
+        {isFallback && <p className="activity-fallback">The activity log is unavailable right now, so this list is built from your tickets.</p>}
+        {shown.length ? (
           <ol className="activity-list">
-            {activity.map(({ ticket, kind, date }) => (
-              <li className="activity-item" key={`${ticket.id}-${kind}`}>
-                <span className="activity-marker"><TicketIcon size={16} /></span>
-                <div className="activity-item-content">
-                  <div className="activity-meta">
-                    <strong>{kind === 'created' ? 'Ticket created' : 'Ticket updated'}</strong>
-                    <time dateTime={date}>{formatDateTime(date)}</time>
-                  </div>
-                  <button className="activity-ticket-link" onClick={() => onSelect(ticket)}>
-                    <span><strong>{ticket.title}</strong><small>{formatTicketId(ticket.id)} · {ticket.department}</small></span>
-                    <ArrowRight size={16} />
-                  </button>
-                  <div className="activity-badges"><StatusBadge status={ticket.status} /><PriorityBadge priority={ticket.priority} /></div>
-                </div>
-              </li>
+            {shown.map((entry) => (
+              <ActivityItem
+                key={entry.id}
+                entry={entry}
+                ticket={ticketFor(entry)}
+                canEdit={canManage && entry.type === 'note'}
+                canDelete={canManage}
+                onOpenTicket={onSelect}
+                onEdit={setEditing}
+                onDelete={removeEntry}
+              />
             ))}
           </ol>
         ) : (
           <div className="activity-empty">
             <span className="activity-empty-icon"><Activity size={20} /></span>
-            <strong>No ticket activity yet</strong>
+            <strong>{isLoading ? 'Loading activity…' : 'No ticket activity yet'}</strong>
             <p>New requests and their latest updates will appear here.</p>
             <button className="button button-primary" onClick={onCreate}><Plus size={15} /> Create a request</button>
           </div>
         )}
       </section>
+
+      {editing && (
+        <ActivityNoteModal
+          tickets={tickets}
+          entry={editing === 'new' ? undefined : editing}
+          onClose={() => setEditing(null)}
+          onSubmit={save}
+        />
+      )}
     </section>
   );
 }

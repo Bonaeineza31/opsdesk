@@ -454,3 +454,19 @@ Notes: a `PATCH` that changes nothing logs nothing. Deleting a ticket also delet
 5. **Login as Admin:** `POST /api/auth/login` with `admin@acmobility.test` / `AdminPass123!` → copy `token`.
    - `PATCH /api/users/:id/role` → `200`.
    - `DELETE /api/tickets/:id` → `200`.
+
+## Activity CRUD (`/api/activity`)
+
+Rows live in the `ticket_activity` PostgreSQL table. Ticket create / update / assign add rows
+automatically; the endpoints below let people read and manage them.
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/activity?type=&ticket_id=&limit=` | everyone | employees only see activity on their own tickets |
+| `GET` | `/api/activity/:id` | everyone | same scoping as the list |
+| `POST` | `/api/activity` | support staff, admin | body `{ "ticket_id": 1, "type": "note", "details": { "message": "…" } }` (`type` defaults to `note`) |
+| `PATCH` | `/api/activity/:id` | admin | body `{ "type"?, "details"? }` |
+| `DELETE` | `/api/activity/:id` | admin | |
+
+Allowed `type` values: `ticket_created`, `ticket_updated`, `status_changed`, `ticket_assigned`, `note`.
+A `note` needs `details.message`. Databases created before `note` existed are migrated on startup.

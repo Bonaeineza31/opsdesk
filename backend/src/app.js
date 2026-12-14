@@ -6,12 +6,9 @@ const { createAuthRouter } = require("./routes/auth");
 const { createTicketsRouter } = require("./routes/tickets");
 const { createUsersRouter } = require("./routes/users");
 const { createDashboardRouter } = require("./routes/dashboard");
-<<<<<<< HEAD
 const { createDepartmentsRouter } = require("./routes/departments");
-=======
 const { createHealthRouter } = require("./routes/health");
 const { createActivityRouter } = require("./routes/activity");
->>>>>>> main
 
 function buildCorsOptions(corsOrigin) {
   if (!corsOrigin || corsOrigin === "*") {
@@ -47,7 +44,7 @@ function createApp({ store, config }) {
   app.use("/api/departments", createDepartmentsRouter({ store, authenticate, requireRole }));
   app.use("/api/dashboard",createDashboardRouter({ store, authenticate, requireRole }));
 
-  app.use("/api/activity", createActivityRouter({ store, authenticate }));
+  app.use("/api/activity", createActivityRouter({ store, authenticate, requireRole }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

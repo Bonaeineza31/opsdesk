@@ -6,12 +6,9 @@ function createMemoryStore() {
   let nextTicketId = 1;
   const users = [];
   const tickets = [];
-<<<<<<< HEAD
   const departments = [...DEPARTMENTS];
-=======
   const activity = [];
   let nextActivityId = 1;
->>>>>>> main
 
   return {
     type: "memory",
@@ -227,6 +224,40 @@ function createMemoryStore() {
             created_at: a.created_at,
           };
         });
+    },
+
+    async findActivityById(id) {
+      const entry = activity.find((a) => a.id === id);
+      if (!entry) return null;
+      const ticket = tickets.find((t) => t.id === entry.ticket_id);
+      if (!ticket) return null;
+      const actor = users.find((u) => u.id === entry.actor_id);
+      return {
+        id: entry.id,
+        ticket_id: entry.ticket_id,
+        ticket_title: ticket.title,
+        ticket_created_by: ticket.created_by,
+        actor_id: entry.actor_id,
+        actor_name: actor ? actor.name : null,
+        type: entry.type,
+        details: entry.details,
+        created_at: entry.created_at,
+      };
+    },
+
+    async updateActivity(id, { type, details }) {
+      const entry = activity.find((a) => a.id === id);
+      if (!entry) return null;
+      if (type !== undefined) entry.type = type;
+      if (details !== undefined) entry.details = details;
+      return this.findActivityById(id);
+    },
+
+    async deleteActivity(id) {
+      const index = activity.findIndex((a) => a.id === id);
+      if (index === -1) return false;
+      activity.splice(index, 1);
+      return true;
     },
 
     async getDashboardSummary() {

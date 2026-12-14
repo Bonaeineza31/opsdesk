@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS ticket_activity (
   id SERIAL PRIMARY KEY,
   ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
   actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  type VARCHAR(32) NOT NULL CHECK (type IN ('ticket_created', 'ticket_updated', 'status_changed', 'ticket_assigned')),
+  type VARCHAR(32) NOT NULL CHECK (type IN ('ticket_created', 'ticket_updated', 'status_changed', 'ticket_assigned', 'note')),
   details JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
