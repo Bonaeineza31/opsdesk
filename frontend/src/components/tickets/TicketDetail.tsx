@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clock3, Pencil, Ticket as TicketIcon, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Clock3, Pencil, RotateCcw, Ticket as TicketIcon, Trash2, X } from 'lucide-react';
 import type { Ticket, TicketUpdate } from '../../models';
 import { errorMessage, formatDate, formatTicketId } from '../../utils';
 import { PriorityBadge, StatusBadge } from '../common/Badges';
@@ -11,6 +11,8 @@ interface TicketDetailProps {
   ticket: Ticket;
   departments: string[];
   /** Admin-only abilities. Support staff and employees get a read-only view. */
+  /** Support staff and admins can resolve (and reopen) a request. */
+  canResolve: boolean;
   canEdit: boolean;
   canDelete: boolean;
   onUpdate: (ticket: Ticket, updates: TicketUpdate) => Promise<Ticket>;
@@ -18,14 +20,29 @@ interface TicketDetailProps {
   onClose: () => void;
 }
 
-export function TicketDetail({ ticket, departments, canEdit, canDelete, onUpdate, onDelete, onClose }: TicketDetailProps) {
+export function TicketDetail({ ticket, departments, canResolve, canEdit, canDelete, onUpdate, onDelete, onClose }: TicketDetailProps) {
   const [current, setCurrent] = useState(ticket);
   const [isEditing, setIsEditing] = useState(false);
   const [error, setError] = useState('');
+  const [isChangingStatus, setIsChangingStatus] = useState(false);
 
   async function save(updates: TicketUpdate) {
     setCurrent(await onUpdate(current, updates));
     setIsEditing(false);
+  }
+
+  const isResolved = current.status === 'resolved' || current.status === 'closed';
+
+  async function changeStatus(status: 'resolved' | 'open') {
+    setError('');
+    setIsChangingStatus(true);
+    try {
+      setCurrent(await onUpdate(current, { status }));
+    } catch (statusError) {
+      setError(errorMessage(statusError));
+    } finally {
+      setIsChangingStatus(false);
+    }
   }
 
   async function remove() {
@@ -59,8 +76,11 @@ export function TicketDetail({ ticket, departments, canEdit, canDelete, onUpdate
             <dl className="detail-list"><div><dt>Department</dt><dd>{current.department}</dd></div><div><dt>Created by</dt><dd>{current.createdBy}</dd></div><div><dt>Assigned to</dt><dd>{current.assignee ?? 'Awaiting assignment'}</dd></div><div><dt>Created</dt><dd>{formatDate(current.createdAt)}</dd></div></dl>
             <div className="detail-update"><div className="update-avatar">O</div><div><strong>OpsDesk Support</strong><p>We’ll notify you as soon as there’s an update on this request.</p><span><Clock3 size={12} /> Just now</span></div></div>
             {error && <p className="settings-feedback settings-feedback--error" role="alert">{error}</p>}
-            {(canEdit || canDelete) && (
+            {(canResolve || canEdit || canDelete) && (
               <div className="detail-admin-actions">
+                {canResolve && (isResolved
+                  ? <button className="button button-quiet" disabled={isChangingStatus} onClick={() => void changeStatus('open')}><RotateCcw size={15} /> {isChangingStatus ? 'Reopening…' : 'Reopen'}</button>
+                  : <button className="button button-success" disabled={isChangingStatus} onClick={() => void changeStatus('resolved')}><CheckCircle2 size={15} /> {isChangingStatus ? 'Resolving…' : 'Mark as resolved'}</button>)}
                 {canEdit && <button className="button button-quiet" onClick={() => setIsEditing(true)}><Pencil size={15} /> Edit</button>}
                 {canDelete && <ConfirmButton className="button button-danger" confirmLabel="Yes, delete" onConfirm={remove}><Trash2 size={15} /> Delete</ConfirmButton>}
               </div>

@@ -31,6 +31,10 @@ function mockApi(role: 'employee' | 'support_staff' | 'admin') {
     if (input === '/api/dashboard/summary') {
       return json({ total_tickets: 2, unresolved_tickets: 2, resolved_tickets: 0, by_status: { open: 2, in_progress: 0, resolved: 0, closed: 0 }, by_priority: {}, by_department: {} });
     }
+    if (input === '/api/tickets/2' && method === 'PATCH') {
+      const status = JSON.parse(String(init?.body)).status;
+      return json({ ticket: { ...otherTicket, status } });
+    }
     if (input === '/api/tickets/2' && method === 'DELETE') return json({ message: 'Ticket deleted' });
     if (input === '/api/users/99' && method === 'DELETE') return json({ message: 'User deleted' });
     if (input === '/api/departments/Legal' && method === 'DELETE') return json({ departments: ['IT'] });
@@ -155,5 +159,32 @@ describe('role-based screens', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(calls).toContainEqual({ url: '/api/departments/Legal', method: 'DELETE' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Legal' })).toBeNull());
+  });
+
+  it('lets support staff resolve and reopen a request, but not employees', async () => {
+    const { fetchMock } = mockApi('support_staff');
+    render(<App />);
+    await screen.findByText(/Good morning, Test/);
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: /All requests/ }));
+    fireEvent.click(within(await screen.findByRole('table')).getByText('Colleague printer issue'));
+
+    const drawer = await screen.findByRole('dialog');
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Mark as resolved' }));
+    await within(drawer).findByRole('button', { name: 'Reopen' });
+    const patch = fetchMock.mock.calls.find(([url, init]) => url === '/api/tickets/2' && init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ status: 'resolved' });
+    expect(within(drawer).getByText('Resolved')).toBeTruthy();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Reopen' }));
+    await within(drawer).findByRole('button', { name: 'Mark as resolved' });
+  });
+
+  it('does not offer resolving to employees', async () => {
+    mockApi('employee');
+    render(<App />);
+    await screen.findByText(/Good morning, Test/);
+    fireEvent.click(within(await screen.findByRole('table')).getByText('My own laptop issue'));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).queryByRole('button', { name: 'Mark as resolved' })).toBeNull();
   });
 });

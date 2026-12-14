@@ -102,7 +102,8 @@ function App() {
 
   async function updateTicket(ticket: Ticket, updates: Parameters<typeof workspace.editTicket>[1]) {
     const updated = await workspace.editTicket(ticket, updates);
-    flash('Ticket updated.');
+    const onlyStatus = Object.keys(updates).length === 1 && updates.status !== undefined;
+    flash(onlyStatus ? (updates.status === 'resolved' ? 'Request marked as resolved.' : 'Request reopened.') : 'Ticket updated.');
     return updated;
   }
 
@@ -219,6 +220,7 @@ function App() {
         <TicketDetail
           ticket={selectedTicket}
           departments={departments}
+          canResolve={can(user.role, 'ticket:resolve')}
           canEdit={can(user.role, 'ticket:edit')}
           canDelete={can(user.role, 'ticket:delete')}
           onUpdate={updateTicket}

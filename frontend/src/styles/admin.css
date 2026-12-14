@@ -48,3 +48,8 @@ tbody tr.static-row:hover { background: transparent; }
 .activity-ticket-link--static { cursor: default; }
 .activity-actor { color: #9a9bab; font-size: 9px; }
 .activity-actions { display: inline-flex; gap: 6px; margin-left: auto; }
+
+.button-success { border: 1px solid #45ac8b; color: #fff; background: #45ac8b; }
+.button-success:hover:not(:disabled) { background: #3a9a7b; }
+.button:disabled { opacity: .6; cursor: not-allowed; }
+.detail-admin-actions { flex-wrap: wrap; }

@@ -3,6 +3,7 @@ import type { UserRole } from '../models';
 export type Permission =
   | 'ticket:create'
   | 'ticket:viewAll'
+  | 'ticket:resolve'
   | 'ticket:edit'
   | 'ticket:delete'
   | 'activity:create'
@@ -14,15 +15,17 @@ export type Permission =
 /**
  * Who can do what.
  * - employee:      create tickets and read their own.
- * - support_staff: read every request and create tickets / activity notes (no edit / delete).
+ * - support_staff: read every request, create tickets / activity notes and resolve requests
+ *                  (no edit / delete).
  * - admin:         full control of tickets, users and departments.
  */
 const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   employee: ['ticket:create'],
-  support_staff: ['ticket:create', 'ticket:viewAll', 'dashboard:view', 'activity:create'],
+  support_staff: ['ticket:create', 'ticket:viewAll', 'ticket:resolve', 'dashboard:view', 'activity:create'],
   admin: [
     'ticket:create',
     'ticket:viewAll',
+    'ticket:resolve',
     'ticket:edit',
     'ticket:delete',
     'activity:create',
