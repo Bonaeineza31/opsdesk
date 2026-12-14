@@ -57,15 +57,58 @@ Base URL (local development): `http://localhost:8080`
   }
   ```
 
-### `GET /health` — Health Check
+### `GET /health` — Detailed Health Check
 - **Auth:** None
 - **URL:** `http://localhost:8080/health`
+- **Purpose:** call this when the app misbehaves; it shows which part is failing.
+- **Status codes:** `200` when everything is fine, `503` when the database is unreachable (`"status": "error"`) or tables are missing (`"status": "degraded"`).
 - **Expected Response (`200 OK`):**
   ```json
   {
-    "status": "ok"
+    "status": "ok",
+    "timestamp": "2026-12-14T09:00:00.000Z",
+    "uptime_seconds": 1234,
+    "version": "1.0.0",
+    "environment": "production",
+    "node_version": "v22.11.0",
+    "checks": {
+      "api": { "status": "ok" },
+      "database": {
+        "status": "ok",
+        "type": "postgres",
+        "connected": true,
+        "latency_ms": 4,
+        "pool": { "total": 1, "idle": 1, "waiting": 0 },
+        "tables": { "users": true, "tickets": true, "ticket_activity": true }
+      }
+    },
+    "memory": { "rss_mb": 78.4, "heap_used_mb": 21.3 }
   }
   ```
+- **Example failure (`503`, database down):**
+  ```json
+  {
+    "status": "error",
+    "checks": {
+      "api": { "status": "ok" },
+      "database": {
+        "status": "error",
+        "type": "postgres",
+        "connected": false,
+        "latency_ms": 23,
+        "error": { "code": "ECONNREFUSED", "message": "connect ECONNREFUSED 127.0.0.1:5432" },
+        "problem": "Cannot reach the database host. Check DATABASE_URL/DB_HOST/DB_PORT and that the database is running."
+      }
+    }
+  }
+  ```
+- **How to read it:** `checks.database.problem` is a plain-language diagnosis (unreachable host, bad credentials, wrong database name, timeout, missing tables). In `production` the driver `message` is hidden and only the error `code` is returned. An optional `warnings` array flags risky config (default `JWT_SECRET`, `CORS_ORIGIN=*`, in-memory store in production, connection pool starvation).
+- **Memory store:** when no database is configured, `database.type` is `"memory"`.
+
+### `GET /health/live` — Liveness Probe
+- **Auth:** None
+- **URL:** `http://localhost:8080/health/live`
+- **Expected Response (`200 OK`):** `{ "status": "ok" }` (never touches the database; stays `200` even when the DB is down).
 
 ---
 
@@ -334,6 +377,64 @@ Base URL (local development): `http://localhost:8080`
 
 ---
 
+## 6. Activity Endpoints
+
+Every ticket event is logged automatically. Event types (`type`):
+
+| `type` | Logged when | `details` shape |
+| :--- | :--- | :--- |
+| `ticket_created` | `POST /api/tickets` | `{ "title", "department", "priority" }` |
+| `status_changed` | `PATCH /api/tickets/:id` changes `status` (other changed fields included) | `{ "changes": { "status": { "from": "open", "to": "in_progress" }, ... } }` |
+| `ticket_updated` | `PATCH /api/tickets/:id` changes any field except `status` | `{ "changes": { "priority": { "from": "low", "to": "high" } } }` |
+| `ticket_assigned` | `PATCH /api/tickets/:id/assign` | `{ "from": null, "to": 2, "assignee_name": "OpsDesk Support" }` |
+
+Notes: a `PATCH` that changes nothing logs nothing. Deleting a ticket also deletes its activity. Results are newest first. Each entry looks like:
+```json
+{
+  "id": 3,
+  "ticket_id": 1,
+  "ticket_title": "Printer offline in Finance room",
+  "actor_id": 2,
+  "actor_name": "OpsDesk Support",
+  "type": "status_changed",
+  "details": { "changes": { "status": { "from": "open", "to": "in_progress" } } },
+  "created_at": "2026-12-10T08:10:00.000Z"
+}
+```
+
+### `GET /api/activity` — Recent Activity Feed
+- **Auth:** Bearer Token (any role)
+- **URL:** `http://localhost:8080/api/activity`
+- **Optional Query Parameters:**
+  - `?type=ticket_created` (one of the types above)
+  - `?ticket_id=1`
+  - `?limit=20` (1–200, default `50`)
+  - Combined example: `http://localhost:8080/api/activity?type=status_changed&limit=10`
+- **RBAC:**
+  - `employee`: only activity on tickets they created.
+  - `support_staff` / `admin`: activity on all tickets.
+- **Expected Response (`200 OK`):**
+  ```json
+  {
+    "activity": [ ... ]
+  }
+  ```
+- **Error Responses:** `401` (unauthenticated), `400` (invalid `type`, `ticket_id` or `limit`).
+
+### `GET /api/tickets/:id/activity` — Activity for One Ticket
+- **Auth:** Bearer Token (any role)
+- **URL:** `http://localhost:8080/api/tickets/1/activity`
+- **Optional Query Parameters:** `?limit=20` (1–200, default `50`)
+- **Expected Response (`200 OK`):**
+  ```json
+  {
+    "activity": [ ... ]
+  }
+  ```
+- **Error Responses:** `401` (unauthenticated), `403` (`employee` requesting another user's ticket), `404` (ticket not found), `400` (invalid `limit`).
+
+---
+
 ## Suggested Thunder Client Test Flow
 
 1. **Health check:** `GET /health` → verify `200 { "status": "ok" }`.
@@ -342,12 +443,14 @@ Base URL (local development): `http://localhost:8080`
    - `POST /api/tickets` with employee token → `201`.
    - `GET /api/tickets` with employee token → only sees employee's own tickets.
    - `GET /api/dashboard/summary` or `GET /api/users` with employee token → `403`.
+   - `GET /api/activity` with employee token → only activity on the employee's own tickets.
 4. **Login as Support Staff:** `POST /api/auth/login` with `support@acmobility.test` / `SupportPass123!` → copy `token`.
    - `GET /api/tickets` → sees all tickets (including seeded samples).
    - `PATCH /api/tickets/:id/assign` with `{"assigned_to": 2}` → `200`.
    - `PATCH /api/tickets/:id` with `{"status": "in_progress"}` → `200`.
    - `GET /api/dashboard/summary` → `200`.
    - `DELETE /api/tickets/:id` → `403` (admin only).
+   - `GET /api/activity` → shows the create/assign/status events from the steps above; `GET /api/tickets/:id/activity` → events for that ticket only.
 5. **Login as Admin:** `POST /api/auth/login` with `admin@acmobility.test` / `AdminPass123!` → copy `token`.
    - `PATCH /api/users/:id/role` → `200`.
    - `DELETE /api/tickets/:id` → `200`.

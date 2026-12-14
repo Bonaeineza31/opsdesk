@@ -11,6 +11,8 @@ const PRIORITIES = ["low", "medium", "high", "critical"];
 
 const STATUSES = ["open", "in_progress", "resolved", "closed"];
 
+const ACTIVITY_TYPES = ["ticket_created", "ticket_updated", "status_changed", "ticket_assigned"];
+
 const ROLES = ["employee", "support_staff", "admin"];
 
 const SEED_USERS = [
@@ -42,5 +44,6 @@ module.exports = {
   PRIORITIES,
   STATUSES,
   ROLES,
+  ACTIVITY_TYPES,
   SEED_USERS,
 };

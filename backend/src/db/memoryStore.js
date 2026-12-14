@@ -6,7 +6,12 @@ function createMemoryStore() {
   let nextTicketId = 1;
   const users = [];
   const tickets = [];
+<<<<<<< HEAD
   const departments = [...DEPARTMENTS];
+=======
+  const activity = [];
+  let nextActivityId = 1;
+>>>>>>> main
 
   return {
     type: "memory",
@@ -175,7 +180,53 @@ function createMemoryStore() {
       const index = tickets.findIndex((t) => t.id === id);
       if (index === -1) return false;
       tickets.splice(index, 1);
+      for (let i = activity.length - 1; i >= 0; i -= 1) {
+        if (activity[i].ticket_id === id) activity.splice(i, 1);
+      }
       return true;
+    },
+
+    async createActivity({ ticketId, actorId, type, details }) {
+      const entry = {
+        id: nextActivityId++,
+        ticket_id: ticketId,
+        actor_id: actorId === undefined ? null : actorId,
+        type,
+        details: details || {},
+        created_at: new Date().toISOString(),
+      };
+      activity.push(entry);
+      return { id: entry.id };
+    },
+
+    async listActivity({ ticketId, type, createdBy, limit = 50 } = {}) {
+      return activity
+        .filter((a) => {
+          const ticket = tickets.find((t) => t.id === a.ticket_id);
+          if (!ticket) return false;
+          if (ticketId && a.ticket_id !== ticketId) return false;
+          if (type && a.type !== type) return false;
+          if (createdBy !== undefined && createdBy !== null && ticket.created_by !== createdBy) {
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => b.id - a.id)
+        .slice(0, limit)
+        .map((a) => {
+          const ticket = tickets.find((t) => t.id === a.ticket_id);
+          const actor = users.find((u) => u.id === a.actor_id);
+          return {
+            id: a.id,
+            ticket_id: a.ticket_id,
+            ticket_title: ticket.title,
+            actor_id: a.actor_id,
+            actor_name: actor ? actor.name : null,
+            type: a.type,
+            details: a.details,
+            created_at: a.created_at,
+          };
+        });
     },
 
     async getDashboardSummary() {
@@ -201,6 +252,10 @@ function createMemoryStore() {
         by_priority: byPriority,
         by_department: byDepartment,
       };
+    },
+
+    async checkHealth() {
+      return { type: "memory", connected: true, latency_ms: 0 };
     },
 
     async close() {},

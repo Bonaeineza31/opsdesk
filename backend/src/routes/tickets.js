@@ -1,5 +1,10 @@
 const express = require("express");
+<<<<<<< HEAD
 const { PRIORITIES, STATUSES } = require("../config/constants");
+=======
+const { DEPARTMENTS, PRIORITIES, STATUSES } = require("../config/constants");
+const { parseLimit } = require("../utils/validation");
+>>>>>>> main
 const { isNonEmptyString, parsePositiveInt } = require("../utils/validation");
 
 function createTicketsRouter({ store, authenticate, requireRole }) {
@@ -35,6 +40,13 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         department,
         priority,
         createdBy: req.user.id,
+      });
+
+      await store.createActivity({
+        ticketId: ticket.id,
+        actorId: req.user.id,
+        type: "ticket_created",
+        details: { title: ticket.title, department: ticket.department, priority: ticket.priority },
       });
 
       return res.status(201).json({ ticket });
@@ -81,6 +93,33 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
       }
 
       return res.status(200).json({ ticket });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.get("/:id/activity", async (req, res, next) => {
+    try {
+      const ticketId = parsePositiveInt(req.params.id);
+      if (!ticketId) {
+        return res.status(404).json({ error: "Ticket not found" });
+      }
+
+      const ticket = await store.findTicketById(ticketId);
+      if (!ticket) {
+        return res.status(404).json({ error: "Ticket not found" });
+      }
+      if (req.user.role === "employee" && ticket.created_by !== req.user.id) {
+        return res.status(403).json({ error: "Forbidden: you can only view your own tickets" });
+      }
+
+      const limit = parseLimit(req.query.limit);
+      if (limit === null) {
+        return res.status(400).json({ error: "limit must be an integer between 1 and 200" });
+      }
+
+      const activity = await store.listActivity({ ticketId, limit });
+      return res.status(200).json({ activity });
     } catch (err) {
       return next(err);
     }
@@ -143,7 +182,22 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         return res.status(400).json({ error: "No valid fields provided for update" });
       }
 
+      const changes = {};
+      for (const [field, value] of Object.entries(updates)) {
+        if (existing[field] !== value) {
+          changes[field] = { from: existing[field], to: value };
+        }
+      }
+
       const ticket = await store.updateTicket(ticketId, updates);
+      if (Object.keys(changes).length > 0) {
+        await store.createActivity({
+          ticketId,
+          actorId: req.user.id,
+          type: changes.status ? "status_changed" : "ticket_updated",
+          details: { changes },
+        });
+      }
       return res.status(200).json({ ticket });
     } catch (err) {
       return next(err);
@@ -175,6 +229,16 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
       }
 
       const ticket = await store.assignTicket(ticketId, assigneeId);
+      await store.createActivity({
+        ticketId,
+        actorId: req.user.id,
+        type: "ticket_assigned",
+        details: {
+          from: existing.assigned_to,
+          to: assigneeId,
+          assignee_name: assignee.name,
+        },
+      });
       return res.status(200).json({ ticket });
     } catch (err) {
       return next(err);

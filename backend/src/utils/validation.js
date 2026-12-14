@@ -22,7 +22,16 @@ function parsePositiveInt(value) {
   return null;
 }
 
+// Returns default 50 when absent, a clamped int (1-200) when valid, null when invalid.
+function parseLimit(value) {
+  if (value === undefined) return 50;
+  const parsed = parsePositiveInt(value);
+  if (!parsed || parsed > 200) return null;
+  return parsed;
+}
+
 module.exports = {
+  parseLimit,
   isNonEmptyString,
   normalizeEmail,
   isValidEmail,

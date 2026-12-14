@@ -76,7 +76,15 @@ test("health, root, and CORS endpoints respond correctly", async () => {
       headers: { Origin: "https://opsdesk.vercel.app" },
     });
     assert.equal(health.status, 200);
-    assert.deepEqual(health.json, { status: "ok" });
+    assert.equal(health.json.status, "ok");
+    assert.equal(health.json.checks.api.status, "ok");
+    assert.equal(health.json.checks.database.status, "ok");
+    assert.equal(health.json.checks.database.connected, true);
+    assert.equal(typeof health.json.uptime_seconds, "number");
+
+    const live = await api(ctx.baseUrl, "/health/live");
+    assert.equal(live.status, 200);
+    assert.deepEqual(live.json, { status: "ok" });
     assert.equal(health.headers.get("access-control-allow-origin"), "*");
 
     const root = await api(ctx.baseUrl, "/");
@@ -472,5 +480,150 @@ test("seedDatabase creates no demo tickets and remains idempotent", async () => 
     assert.equal((await ctx.store.listTickets()).length, 0);
   } finally {
     await ctx.close();
+  }
+});
+
+test("activity feed records ticket events and enforces RBAC", async () => {
+  const ctx = await startTestApp();
+  try {
+    const admin = await login(ctx.baseUrl, "admin@acmobility.test", "AdminPass123!");
+    const support = await login(ctx.baseUrl, "support@acmobility.test", "SupportPass123!");
+    const employee = await login(ctx.baseUrl, "employee@acmobility.test", "EmployeePass123!");
+
+    assert.equal((await api(ctx.baseUrl, "/api/activity")).status, 401);
+
+    const mine = (
+      await api(ctx.baseUrl, "/api/tickets", {
+        method: "POST",
+        token: employee.token,
+        body: { title: "Mine", description: "D", department: "IT", priority: "low" },
+      })
+    ).json.ticket;
+    const other = (
+      await api(ctx.baseUrl, "/api/tickets", {
+        method: "POST",
+        token: admin.token,
+        body: { title: "Other", description: "D", department: "HR", priority: "low" },
+      })
+    ).json.ticket;
+
+    await api(ctx.baseUrl, `/api/tickets/${mine.id}`, {
+      method: "PATCH",
+      token: support.token,
+      body: { status: "in_progress", priority: "high" },
+    });
+    await api(ctx.baseUrl, `/api/tickets/${mine.id}`, {
+      method: "PATCH",
+      token: support.token,
+      body: { priority: "high" }, // no-op, must not log
+    });
+    await api(ctx.baseUrl, `/api/tickets/${mine.id}/assign`, {
+      method: "PATCH",
+      token: support.token,
+      body: { assigned_to: support.user.id },
+    });
+
+    const perTicket = await api(ctx.baseUrl, `/api/tickets/${mine.id}/activity`, {
+      token: employee.token,
+    });
+    assert.equal(perTicket.status, 200);
+    assert.deepEqual(
+      perTicket.json.activity.map((a) => a.type),
+      ["ticket_assigned", "status_changed", "ticket_created"]
+    );
+    const statusEvent = perTicket.json.activity[1];
+    assert.equal(statusEvent.actor_id, support.user.id);
+    assert.deepEqual(statusEvent.details.changes.status, { from: "open", to: "in_progress" });
+    assert.equal(statusEvent.ticket_title, "Mine");
+
+    // Employee sees only own-ticket activity; staff see all.
+    const empFeed = await api(ctx.baseUrl, "/api/activity", { token: employee.token });
+    assert.equal(empFeed.json.activity.every((a) => a.ticket_id === mine.id), true);
+    const staffFeed = await api(ctx.baseUrl, "/api/activity", { token: support.token });
+    assert.equal(staffFeed.json.activity.some((a) => a.ticket_id === other.id), true);
+    assert.equal(staffFeed.json.activity.length, 4);
+
+    // Filters and validation
+    const byType = await api(ctx.baseUrl, "/api/activity?type=ticket_created&limit=1", {
+      token: support.token,
+    });
+    assert.equal(byType.json.activity.length, 1);
+    assert.equal(byType.json.activity[0].type, "ticket_created");
+    assert.equal((await api(ctx.baseUrl, "/api/activity?type=bogus", { token: support.token })).status, 400);
+    assert.equal((await api(ctx.baseUrl, "/api/activity?limit=0", { token: support.token })).status, 400);
+    assert.equal((await api(ctx.baseUrl, "/api/activity?ticket_id=abc", { token: support.token })).status, 400);
+
+    // Per-ticket RBAC / 404
+    assert.equal(
+      (await api(ctx.baseUrl, `/api/tickets/${other.id}/activity`, { token: employee.token })).status,
+      403
+    );
+    assert.equal((await api(ctx.baseUrl, "/api/tickets/9999/activity", { token: admin.token })).status, 404);
+
+    // Deleting a ticket removes its activity
+    await api(ctx.baseUrl, `/api/tickets/${other.id}`, { method: "DELETE", token: admin.token });
+    const afterDel = await api(ctx.baseUrl, "/api/activity", { token: admin.token });
+    assert.equal(afterDel.json.activity.some((a) => a.ticket_id === other.id), false);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("health reports database problems with 503 and a diagnosis", async () => {
+  const brokenStore = {
+    type: "postgres",
+    async checkHealth() {
+      return {
+        type: "postgres",
+        connected: false,
+        latency_ms: 12,
+        error: { code: "ECONNREFUSED", message: "connect ECONNREFUSED 127.0.0.1:5432" },
+      };
+    },
+  };
+  const app = createApp({ store: brokenStore, config: TEST_CONFIG });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  try {
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+    const res = await api(baseUrl, "/health");
+    assert.equal(res.status, 503);
+    assert.equal(res.json.status, "error");
+    assert.equal(res.json.checks.api.status, "ok");
+    assert.equal(res.json.checks.database.connected, false);
+    assert.equal(res.json.checks.database.error.code, "ECONNREFUSED");
+    assert.match(res.json.checks.database.problem, /Cannot reach the database host/);
+
+    // Liveness stays up even when the database is down.
+    assert.equal((await api(baseUrl, "/health/live")).status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("health reports missing tables as degraded", async () => {
+  const store = {
+    type: "postgres",
+    async checkHealth() {
+      return {
+        type: "postgres",
+        connected: true,
+        latency_ms: 3,
+        tables: { users: true, tickets: true, ticket_activity: false },
+      };
+    },
+  };
+  const app = createApp({ store, config: TEST_CONFIG });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  try {
+    const res = await api(`http://127.0.0.1:${server.address().port}`, "/health");
+    assert.equal(res.status, 503);
+    assert.equal(res.json.status, "degraded");
+    assert.match(res.json.checks.database.problem, /ticket_activity/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });
