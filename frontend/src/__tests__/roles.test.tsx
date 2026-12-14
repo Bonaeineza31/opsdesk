@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import App from './App';
-import { can } from './permissions';
-import { pagesForRole } from './routes/pages';
+import App from '../App';
+import { can } from '../policies/permissions';
+import { pagesForRole } from '../routes/pages';
 
 function makeUser(role: 'employee' | 'support_staff' | 'admin', id = 1) {
   return { id, name: `Test ${role}`, email: `${role}@example.test`, role, department: 'IT' };

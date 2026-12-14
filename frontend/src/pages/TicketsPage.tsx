@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { TicketList } from '../components/tickets/TicketList';
 import type { ApiUser, StatusFilter, Ticket } from '../models';
-import { can } from '../permissions';
+import { can } from '../policies/permissions';
 
 interface TicketsPageProps {
   user: ApiUser;

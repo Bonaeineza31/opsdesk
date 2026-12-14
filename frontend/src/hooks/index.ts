@@ -3,3 +3,4 @@ export * from './useWorkspace';
 export * from './useDepartments';
 export * from './useNotice';
 export * from './useUsers';
+export * from './usePageRouting';

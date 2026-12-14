@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AuthenticatedSession, DashboardSummary, Ticket, TicketInput, TicketUpdate } from '../models';
-import { can } from '../permissions';
+import { can } from '../policies/permissions';
 import {
   createTicket,
   deleteTicket,

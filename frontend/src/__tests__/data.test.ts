@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { filterTickets, getTicketActivity, getTicketCounts, getWeeklyTicketActivity, type Ticket } from './data';
+import { filterTickets, getTicketActivity, getTicketCounts, getWeeklyTicketActivity } from '../utils';
+import type { Ticket } from '../models';
 
 const tickets: Ticket[] = [
   {

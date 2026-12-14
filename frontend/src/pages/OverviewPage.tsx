@@ -5,7 +5,7 @@ import { MoreDots } from '../components/common/MoreDots';
 import { PageHeader } from '../components/common/PageHeader';
 import { TicketList } from '../components/tickets/TicketList';
 import type { ApiUser, DashboardSummary, StatusFilter, Ticket } from '../models';
-import { can } from '../permissions';
+import { can } from '../policies/permissions';
 import { donutStyle, getTicketCounts, getWeeklyTicketActivity, linePath } from '../utils';
 
 interface OverviewPageProps {

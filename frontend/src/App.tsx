@@ -5,7 +5,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Topbar } from './components/layout/Topbar';
 import { CreateTicketModal } from './components/tickets/CreateTicketModal';
 import { TicketDetail } from './components/tickets/TicketDetail';
-import { useDepartments, useNotice, useSession, useWorkspace } from './hooks';
+import { useDepartments, useNotice, usePageRouting, useSession, useWorkspace } from './hooks';
 import type { StatusFilter, Ticket, TicketInput } from './models';
 import { ActivityPage } from './pages/ActivityPage';
 import { DepartmentsPage } from './pages/DepartmentsPage';
@@ -16,7 +16,7 @@ import { OverviewPage } from './pages/OverviewPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TicketsPage } from './pages/TicketsPage';
 import { UsersPage } from './pages/UsersPage';
-import { can } from './permissions';
+import { can } from './policies/permissions';
 import { canOpenPage, pageLabel, type PageId } from './routes/pages';
 import { updateUserProfile } from './services';
 import { errorMessage, filterTickets } from './utils';
@@ -27,7 +27,7 @@ function App() {
   const { departments, addDepartment } = useDepartments();
   const { notice, flash, clear: clearNotice } = useNotice();
 
-  const [activePage, setActivePage] = useState<PageId>('Overview');
+  const { page: activePage, navigate: setActivePage, reset: resetPage } = usePageRouting(Boolean(session));
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -71,7 +71,7 @@ function App() {
 
   function handleSignOut() {
     signOut();
-    setActivePage('Overview');
+    resetPage();
     setQuery('');
     setStatusFilter('all');
     setSelectedTicket(null);

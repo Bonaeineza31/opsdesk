@@ -9,7 +9,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { UserRole } from '../models';
-import { can, type Permission } from '../permissions';
+import { can, type Permission } from '../policies/permissions';
 
 export type PageId =
   | 'Overview'
