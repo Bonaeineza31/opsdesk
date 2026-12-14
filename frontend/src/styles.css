@@ -428,3 +428,27 @@ tbody tr:last-child td { border-bottom: 0; }
   .metric-change { font-size: 7px; }
   .status-content { gap: 22px; }
 }
+
+/* topbar hover menus */
+.hover-menu { position: relative; display: flex; align-items: center; }
+.hover-menu::after { content: ''; position: absolute; top: 100%; right: 0; width: 100%; height: 12px; }
+.hover-card { position: absolute; z-index: 40; top: calc(100% + 10px); right: 0; width: 280px; padding: 12px; border: 1px solid #ececf2; border-radius: 10px; background: #fff; box-shadow: 0 12px 32px #24243a1f; opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .15s, transform .15s, visibility .15s; }
+.hover-menu:hover .hover-card, .hover-menu:focus-within .hover-card { opacity: 1; visibility: visible; transform: none; }
+.hover-card-title { display: block; margin-bottom: 8px; color: #303044; font: 700 12px Manrope, sans-serif; }
+.hover-card-empty { margin: 0; padding: 8px 0 4px; color: #999aa8; font-size: 11px; }
+.notifications-card ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.notification-item { cursor: pointer; }
+.notifications-card .notification-item { width: 100%; display: grid; gap: 3px; padding: 8px; text-align: left; border: 0; border-radius: 7px; background: transparent; color: #424256; font-size: 11px; font-weight: 600; }
+.notifications-card .notification-item:hover { background: #f6f4ff; }
+.notifications-card li small { color: #9a9bab; font-size: 9px; font-weight: 400; text-transform: capitalize; }
+.avatar-button { padding: 0; border: 0; cursor: pointer; }
+.account-card-head { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid #f0f0f4; }
+.account-card-head > div:last-child { display: grid; gap: 2px; min-width: 0; }
+.account-card-head strong { color: #303044; font-size: 12px; }
+.account-card-head span { color: #6e6f82; font-size: 10px; overflow-wrap: anywhere; }
+.account-card-head small { color: #9a9bab; font-size: 9px; }
+.account-logout { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 10px; height: 34px; color: #ae4c4c; border: 1px solid #f3d9d7; border-radius: 7px; background: #fff7f6; font-size: 11px; font-weight: 600; }
+.account-logout:hover { background: #ffecea; }
+.topbar-logout { color: #77788b; }
+.topbar-logout:hover { color: #ae4c4c; }
+@media (max-width: 680px) { .hover-card { width: min(280px, calc(100vw - 24px)); right: -8px; } }

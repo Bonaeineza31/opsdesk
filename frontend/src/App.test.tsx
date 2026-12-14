@@ -90,6 +90,6 @@ describe('dashboard tools', () => {
         }),
       );
     });
-    expect(screen.getAllByText('Updated Employee')).toHaveLength(2);
+    expect(screen.getAllByText('Updated Employee')).toHaveLength(3);
   });
 });

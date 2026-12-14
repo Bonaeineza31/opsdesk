@@ -14,6 +14,7 @@ import {
   Filter,
   Headphones,
   LayoutDashboard,
+  LogOut,
   LifeBuoy,
   Laptop,
   Menu,
@@ -302,9 +303,40 @@ function App() {
               <input aria-label="Search tickets" placeholder="Search anything..." value={query} onChange={(event) => setQuery(event.target.value)} />
               <kbd>⌘ K</kbd>
             </label>
-            <button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNotice('You’re all caught up.')}><Bell size={19} /><i /></button>
+            <div className="hover-menu">
+              <button className="icon-button notification-button" aria-label="Notifications" aria-haspopup="true">
+                <Bell size={19} />{tickets.length > 0 && <i />}
+              </button>
+              <div className="hover-card notifications-card" role="menu">
+                <strong className="hover-card-title">Notifications</strong>
+                {tickets.length === 0 ? (
+                  <p className="hover-card-empty">You’re all caught up.</p>
+                ) : (
+                  <ul>
+                    {tickets.slice(0, 4).map((ticket) => (
+                      <li key={ticket.id}>
+                        <div className="notification-item" role="menuitem" tabIndex={0} onClick={() => setSelectedTicket(ticket)} onKeyDown={(event) => { if (event.key === 'Enter') setSelectedTicket(ticket); }}>
+                          <span>{ticket.title}</span>
+                          <small>{ticket.id} · {ticket.status.replace('_', ' ')} · {formatDate(ticket.createdAt)}</small>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
             <span className="topbar-divider" />
-            <div className="avatar avatar--top">{userInitials(user.name)}</div>
+            <div className="hover-menu">
+              <button className="avatar avatar--top avatar-button" aria-label="Account menu" aria-haspopup="true">{userInitials(user.name)}</button>
+              <div className="hover-card account-card" role="menu">
+                <div className="account-card-head">
+                  <div className="avatar avatar--top">{userInitials(user.name)}</div>
+                  <div><strong>{user.name}</strong><span>{user.email}</span><small>{roleLabel(user.role)}</small></div>
+                </div>
+                <button className="account-logout" onClick={signOut}><LogOut size={15} /> Log out</button>
+              </div>
+            </div>
+            <button className="icon-button topbar-logout" aria-label="Sign out of OpsDesk" title="Log out" onClick={signOut}><LogOut size={18} /></button>
           </div>
         </header>
 
