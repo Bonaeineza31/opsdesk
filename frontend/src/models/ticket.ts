@@ -49,6 +49,8 @@ export interface TicketInput {
   description: string;
   department: string;
   priority: Priority;
+  /** Support staff and admins can give a new request to someone straight away. */
+  assigned_to?: number | string;
 }
 
 export type TicketUpdate = Partial<TicketInput & { status: TicketStatus }>;

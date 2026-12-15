@@ -116,7 +116,7 @@ function App() {
   async function createTicket(input: TicketInput) {
     setIsSubmittingTicket(true);
     try {
-      const { warning } = await workspace.addTicket(input);
+      const { warning } = await workspace.addTicket(input, assignees);
       setStatusFilter('all');
       setQuery('');
       setIsCreateOpen(false);
@@ -293,6 +293,8 @@ function App() {
       {isCreateOpen && (
         <CreateTicketModal
           departments={departments}
+          assignees={canAssign ? assignees : undefined}
+          currentUserId={user.id}
           isSubmitting={isSubmittingTicket}
           onClose={() => setIsCreateOpen(false)}
           onCreate={(input) => void createTicket(input)}

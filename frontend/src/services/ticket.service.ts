@@ -39,13 +39,13 @@ export async function getTickets(token: string, user: ApiUser): Promise<Ticket[]
   return ticketResult.tickets.map((ticket) => mapApiTicket(ticket, user, users));
 }
 
-export async function createTicket(token: string, user: ApiUser, input: TicketInput): Promise<Ticket> {
+export async function createTicket(token: string, user: ApiUser, input: TicketInput, people: ApiUser[] = []): Promise<Ticket> {
   const result = await request<{ ticket: ApiTicket }>('/api/tickets', {
     token,
     method: 'POST',
     body: input,
   });
-  return mapApiTicket(result.ticket, user, [user]);
+  return mapApiTicket(result.ticket, user, [user, ...people]);
 }
 
 /** Admin only. */

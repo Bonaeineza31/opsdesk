@@ -36,6 +36,10 @@ function mockApi(role: Role) {
       return json({ tickets: role === 'employee' ? tickets.filter((t) => t.created_by === 1) : tickets });
     }
     if (input === '/api/users') return json({ users: Object.values(users) });
+    if (input === '/api/tickets' && method === 'POST') {
+      const created = { ...base, id: 9, ...JSON.parse(String(init?.body)), created_by: user.id, assigned_to: Number(JSON.parse(String(init?.body)).assigned_to) || null };
+      return json({ ticket: created }, 201);
+    }
     if (input === '/api/dashboard/summary') return json({ total_tickets: 3, unresolved_tickets: 3, resolved_tickets: 0, by_status: {}, by_priority: {}, by_department: {} });
     const activity = /^\/api\/tickets\/(\d+)\/activity$/.exec(input);
     if (activity) return json({ activity: history });
@@ -73,10 +77,13 @@ describe('ticket management for support staff', () => {
   it('only support staff and admins get All tickets, Assigned to me and assigning', () => {
     for (const role of ['support_staff', 'admin'] as const) {
       const ids = pagesForRole(role).map((page) => page.id);
-      expect(ids).toEqual(expect.arrayContaining(['All tickets', 'Assigned to me']));
+      expect(ids).toContain('All tickets');
       expect(ids).not.toContain('Tickets');
       expect(can(role, 'ticket:assign')).toBe(true);
     }
+    // 'Assigned to me' is a support page; admins use All tickets and the ticket drawer.
+    expect(pagesForRole('support_staff').map((page) => page.id)).toContain('Assigned to me');
+    expect(pagesForRole('admin').map((page) => page.id)).not.toContain('Assigned to me');
     const employeeIds = pagesForRole('employee').map((page) => page.id);
     expect(employeeIds).toContain('Tickets');
     expect(employeeIds).not.toContain('All tickets');
@@ -165,6 +172,35 @@ describe('ticket management for support staff', () => {
     });
     expect(api.tickets[0].department).toBe('Finance');
     await waitFor(() => expect((screen.getByRole('button', { name: 'Move to department' }) as HTMLButtonElement).disabled).toBe(true));
+  });
+
+  it('lets support give a new ticket to another user from the New ticket form', async () => {
+    const api = mockApi('support_staff');
+    render(<App />);
+    await screen.findByText(/Good morning, Sam/);
+    fireEvent.click(screen.getAllByRole('button', { name: /New ticket|Add ticket/ })[0]);
+
+    const dialog = await screen.findByRole('dialog');
+    const assignTo = within(dialog).getByLabelText('Assign to') as HTMLSelectElement;
+    expect(Array.from(assignTo.options).map((o) => o.text)).toEqual(['Leave unassigned', 'Sam Support (me)', 'Ada Admin']);
+    fireEvent.change(within(dialog).getByLabelText('Request title'), { target: { value: 'New monitor' } });
+    fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'Needs one' } });
+    fireEvent.change(assignTo, { target: { value: '3' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Submit request/ }));
+
+    await waitFor(() => {
+      const post = api.calls.find((call) => call.url === '/api/tickets' && call.method === 'POST');
+      expect(JSON.parse(post!.body!)).toMatchObject({ title: 'New monitor', assigned_to: '3' });
+    });
+  });
+
+  it('does not offer the assign field to employees', async () => {
+    mockApi('employee');
+    render(<App />);
+    await screen.findByText(/Good morning, Emma/);
+    fireEvent.click(screen.getAllByRole('button', { name: /New ticket|Add ticket/ })[0]);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Assign to')).toBeNull();
   });
 
   it('only deletes a ticket after the admin confirms', async () => {
