@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getCurrentUser, getTickets, mapApiTicket, updateUserProfile, type ApiUser } from './api';
+import { getCurrentUser, getTickets, mapApiTicket, updateUserProfile } from '../services';
+import type { ApiUser } from '../models';
 
 const employee: ApiUser = {
   id: 7,

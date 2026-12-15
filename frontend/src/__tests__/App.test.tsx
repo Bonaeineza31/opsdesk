@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import App from './App';
+import App from '../App';
 
 const employee = {
   id: 42,
@@ -60,6 +60,9 @@ describe('dashboard tools', () => {
       }
       if (input === '/api/tickets') {
         return new Response(JSON.stringify({ tickets: [ticket] }), { status: 200 });
+      }
+      if (input === '/api/departments') {
+        return new Response(JSON.stringify({ departments: [{ id: 1, name: 'Operations' }, { id: 2, name: 'Finance' }] }), { status: 200 });
       }
       if (input === '/api/users/me' && init?.method === 'PATCH') {
         return new Response(JSON.stringify({

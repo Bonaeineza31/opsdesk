@@ -8,6 +8,12 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS departments (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(64) NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS tickets (
   id SERIAL PRIMARY KEY,
   title VARCHAR(255) NOT NULL,
@@ -30,7 +36,7 @@ CREATE TABLE IF NOT EXISTS ticket_activity (
   id SERIAL PRIMARY KEY,
   ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
   actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  type VARCHAR(32) NOT NULL CHECK (type IN ('ticket_created', 'ticket_updated', 'status_changed', 'ticket_assigned')),
+  type VARCHAR(32) NOT NULL CHECK (type IN ('ticket_created', 'ticket_updated', 'status_changed', 'ticket_assigned', 'note', 'comment_added')),
   details JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -51,3 +57,13 @@ CREATE TABLE IF NOT EXISTS departments (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_departments_name_lower ON departments(LOWER(name));
+
+CREATE TABLE IF NOT EXISTS ticket_comments (
+  id SERIAL PRIMARY KEY,
+  ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+  author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_comments_ticket_id ON ticket_comments(ticket_id, created_at);

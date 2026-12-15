@@ -27,8 +27,7 @@ function parseName(raw) {
 function createDepartmentsRouter({ store, authenticate, requireRole }) {
   const router = express.Router();
 
-  router.use(authenticate);
-
+  // The list is public: the sign-up form needs it before anyone is signed in.
   router.get("/", async (_req, res, next) => {
     try {
       const departments = await store.listDepartments();
@@ -38,7 +37,7 @@ function createDepartmentsRouter({ store, authenticate, requireRole }) {
     }
   });
 
-  router.get("/:id", async (req, res, next) => {
+  router.get("/:id", authenticate, async (req, res, next) => {
     try {
       const id = parsePositiveInt(req.params.id);
       const department = id ? await store.findDepartmentById(id) : null;
@@ -51,7 +50,7 @@ function createDepartmentsRouter({ store, authenticate, requireRole }) {
     }
   });
 
-  router.post("/", requireRole("admin"), async (req, res, next) => {
+  router.post("/", authenticate, requireRole("admin"), async (req, res, next) => {
     try {
       const body = req.body || {};
       const name = parseName(body.name);
@@ -78,7 +77,7 @@ function createDepartmentsRouter({ store, authenticate, requireRole }) {
     }
   });
 
-  router.patch("/:id", requireRole("admin"), async (req, res, next) => {
+  router.patch("/:id", authenticate, requireRole("admin"), async (req, res, next) => {
     try {
       const id = parsePositiveInt(req.params.id);
       const existing = id ? await store.findDepartmentById(id) : null;
@@ -123,7 +122,7 @@ function createDepartmentsRouter({ store, authenticate, requireRole }) {
     }
   });
 
-  router.delete("/:id", requireRole("admin"), async (req, res, next) => {
+  router.delete("/:id", authenticate, requireRole("admin"), async (req, res, next) => {
     try {
       const id = parsePositiveInt(req.params.id);
       const existing = id ? await store.findDepartmentById(id) : null;

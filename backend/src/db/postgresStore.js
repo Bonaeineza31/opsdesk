@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { PRIORITIES, STATUSES } = require("../config/constants");
+const { ACTIVITY_TYPES, PRIORITIES, STATUSES } = require("../config/constants");
 const { sanitizeUser } = require("../utils/password");
 
 const DEPARTMENT_SELECT = `
@@ -9,7 +9,46 @@ const DEPARTMENT_SELECT = `
          (SELECT COUNT(*)::int FROM users u WHERE u.department = d.name) AS user_count
   FROM departments d`;
 
+async function insertActivity(db, { ticketId, actorId, type, details }) {
+  const { rows } = await db.query(
+    `INSERT INTO ticket_activity (ticket_id, actor_id, type, details)
+     VALUES ($1, $2, $3, $4::jsonb)
+     RETURNING id`,
+    [ticketId, actorId, type, JSON.stringify(details || {})]
+  );
+  return rows[0];
+}
+
+const COMMENT_SELECT = `
+  SELECT c.id, c.ticket_id, c.author_id, u.name AS author_name, u.role AS author_role,
+         c.body, c.created_at
+  FROM ticket_comments c
+  LEFT JOIN users u ON u.id = c.author_id`;
+
+const TICKET_COLUMNS =
+  "id, title, description, department, priority, status, created_by, assigned_to, created_at, updated_at";
+
 function createPostgresStore(pool) {
+  // Runs fn(client) in one transaction: commits if it resolves, rolls back if it throws.
+  async function inTransaction(fn) {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await fn(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (err) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // keep the original error
+      }
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
   return {
     type: "postgres",
 
@@ -18,8 +57,8 @@ function createPostgresStore(pool) {
         SELECT
           to_regclass('public.users') AS users_table,
           to_regclass('public.tickets') AS tickets_table,
-          to_regclass('public.ticket_activity') AS activity_table,
-          to_regclass('public.departments') AS departments_table
+          to_regclass('public.departments') AS departments_table,
+          to_regclass('public.ticket_activity') AS activity_table
       `);
       const status = rows[0] || {};
       const missingTables = [];
@@ -39,6 +78,28 @@ function createPostgresStore(pool) {
       } else {
         console.log("[db] PostgreSQL tables (users, tickets) already exist.");
       }
+
+      // Comments were added after the first release, so create the table on older databases.
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS ticket_comments (
+          id SERIAL PRIMARY KEY,
+          ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+          author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+          body TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )`);
+      await pool.query(
+        "CREATE INDEX IF NOT EXISTS idx_comments_ticket_id ON ticket_comments(ticket_id, created_at)"
+      );
+
+      // Departments are admin-managed, so they live in a table instead of a fixed CHECK list.
+
+      // Allow every activity type (including manual notes) on databases created before 'note' existed.
+      const allowedTypes = ACTIVITY_TYPES.map((type) => `'${type}'`).join(", ");
+      await pool.query("ALTER TABLE ticket_activity DROP CONSTRAINT IF EXISTS ticket_activity_type_check");
+      await pool.query(
+        `ALTER TABLE ticket_activity ADD CONSTRAINT ticket_activity_type_check CHECK (type IN (${allowedTypes}))`
+      );
     },
 
     async findUserByEmail(email) {
@@ -65,6 +126,31 @@ function createPostgresStore(pool) {
         [name, email, passwordHash, role, department]
       );
       return sanitizeUser(rows[0]);
+    },
+
+    async updateUser(id,{ name, email, role, department, passwordHash }) {
+      const fields = { name, email, role, department, password_hash: passwordHash };
+      const setClauses = [];
+      const params = [];
+      for (const [column, value] of Object.entries(fields)) {
+        if (value !== undefined) {
+          params.push(value);
+          setClauses.push(`${column} = $${params.length}`);
+        }
+      }
+      if (setClauses.length === 0) return this.findUserById(id);
+      params.push(id);
+      const { rows } = await pool.query(
+        `UPDATE users SET ${setClauses.join(", ")} WHERE id = $${params.length}
+         RETURNING id, name, email, role, department, created_at`,
+        params
+      );
+      return sanitizeUser(rows[0] || null);
+    },
+
+    async deleteUser(id) {
+      const { rowCount } = await pool.query("DELETE FROM users WHERE id = $1", [id]);
+      return rowCount > 0;
     },
 
     async listUsers() {
@@ -194,14 +280,80 @@ function createPostgresStore(pool) {
       return rowCount > 0;
     },
 
-    async createActivity({ ticketId, actorId, type, details }) {
+    async createActivity(entry) {
+      return insertActivity(pool, entry);
+    },
+
+    // The ticket write and its activity entry commit or roll back together.
+    async createTicketWithActivity(ticket, buildActivity) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO tickets (title, description, department, priority, status, created_by, assigned_to)
+           VALUES ($1, $2, $3, $4, 'open', $5, NULL)
+           RETURNING ${TICKET_COLUMNS}`,
+          [ticket.title, ticket.description, ticket.department, ticket.priority, ticket.createdBy]
+        );
+        const created = rows[0];
+        await insertActivity(client, buildActivity(created));
+        return created;
+      });
+    },
+
+    async updateTicketWithActivity(id, updates, activity) {
+      return inTransaction(async (client) => {
+        const setClauses = [];
+        const params = [];
+        for (const field of ["title", "description", "department", "priority", "status"]) {
+          if (updates[field] !== undefined) {
+            params.push(updates[field]);
+            setClauses.push(`${field} = $${params.length}`);
+          }
+        }
+        setClauses.push("updated_at = NOW()");
+        params.push(id);
+        const { rows } = await client.query(
+          `UPDATE tickets SET ${setClauses.join(", ")} WHERE id = $${params.length}
+           RETURNING ${TICKET_COLUMNS}`,
+          params
+        );
+        if (!rows[0]) return null;
+        if (activity) await insertActivity(client, { ticketId: id, ...activity });
+        return rows[0];
+      });
+    },
+
+    async assignTicketWithActivity(id, assignedTo, activity) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query(
+          `UPDATE tickets SET assigned_to = $1, updated_at = NOW() WHERE id = $2
+           RETURNING ${TICKET_COLUMNS}`,
+          [assignedTo, id]
+        );
+        if (!rows[0]) return null;
+        await insertActivity(client, { ticketId: id, ...activity });
+        return rows[0];
+      });
+    },
+
+    async listComments(ticketId) {
       const { rows } = await pool.query(
-        `INSERT INTO ticket_activity (ticket_id, actor_id, type, details)
-         VALUES ($1, $2, $3, $4::jsonb)
-         RETURNING id`,
-        [ticketId, actorId, type, JSON.stringify(details || {})]
+        `${COMMENT_SELECT} WHERE c.ticket_id = $1 ORDER BY c.created_at ASC, c.id ASC`,
+        [ticketId]
       );
-      return rows[0];
+      return rows;
+    },
+
+    // The comment and its activity entry are stored together or not at all.
+    async createCommentWithActivity({ ticketId, authorId, body }, buildActivity) {
+      return inTransaction(async (client) => {
+        const inserted = await client.query(
+          "INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, $3) RETURNING id",
+          [ticketId, authorId, body]
+        );
+        const { rows } = await client.query(`${COMMENT_SELECT} WHERE c.id = $1`, [inserted.rows[0].id]);
+        await insertActivity(client, buildActivity(rows[0]));
+        return rows[0];
+      });
     },
 
     async listActivity({ ticketId, type, createdBy, limit = 50 } = {}) {
@@ -235,6 +387,47 @@ function createPostgresStore(pool) {
         params
       );
       return rows;
+    },
+
+    async findActivityById(id) {
+      const { rows } = await pool.query(
+        `SELECT a.id, a.ticket_id, t.title AS ticket_title, t.created_by AS ticket_created_by,
+                a.actor_id, u.name AS actor_name, a.type, a.details, a.created_at
+         FROM ticket_activity a
+         JOIN tickets t ON t.id = a.ticket_id
+         LEFT JOIN users u ON u.id = a.actor_id
+         WHERE a.id = $1
+         LIMIT 1`,
+        [id]
+      );
+      return rows[0] || null;
+    },
+
+    async updateActivity(id, { type, details }) {
+      const setClauses = [];
+      const params = [];
+      if (type !== undefined) {
+        params.push(type);
+        setClauses.push(`type = $${params.length}`);
+      }
+      if (details !== undefined) {
+        params.push(JSON.stringify(details));
+        setClauses.push(`details = $${params.length}::jsonb`);
+      }
+      if (setClauses.length > 0) {
+        params.push(id);
+        const { rowCount } = await pool.query(
+          `UPDATE ticket_activity SET ${setClauses.join(", ")} WHERE id = $${params.length}`,
+          params
+        );
+        if (rowCount === 0) return null;
+      }
+      return this.findActivityById(id);
+    },
+
+    async deleteActivity(id) {
+      const { rowCount } = await pool.query("DELETE FROM ticket_activity WHERE id = $1", [id]);
+      return rowCount > 0;
     },
 
     async listDepartments() {
@@ -312,6 +505,7 @@ function createPostgresStore(pool) {
     },
 
     async getDashboardSummary() {
+      const departments = await this.listDepartments();
       const [statusRes, priorityRes, deptRes] = await Promise.all([
         pool.query("SELECT status, COUNT(*)::int AS count FROM tickets GROUP BY status"),
         pool.query("SELECT priority, COUNT(*)::int AS count FROM tickets GROUP BY priority"),
@@ -328,7 +522,6 @@ function createPostgresStore(pool) {
         byPriority[row.priority] = row.count;
       }
 
-      const departments = await this.listDepartments();
       const byDepartment = Object.fromEntries(departments.map((d) => [d.name, 0]));
       for (const row of deptRes.rows) {
         byDepartment[row.department] = row.count;

@@ -1,22 +1,4 @@
-export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
-export type Priority = 'low' | 'medium' | 'high' | 'critical';
-
-export interface Ticket {
-  id: string;
-  recordId?: number | string;
-  createdById?: number | string;
-  title: string;
-  description: string;
-  department: string;
-  priority: Priority;
-  status: TicketStatus;
-  createdBy: string;
-  assignee: string | null;
-  createdAt: string;
-  updatedAt?: string;
-}
-
-export type StatusFilter = 'all' | TicketStatus;
+import type { StatusFilter, Ticket, TicketActivity } from '../models';
 
 export function filterTickets(
   tickets: Ticket[],
@@ -40,21 +22,6 @@ export function getTicketCounts(tickets: Ticket[]) {
     },
     { open: 0, in_progress: 0, resolved: 0, closed: 0 },
   );
-}
-
-export function formatDate(date: string): string {
-  return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' }).format(new Date(date));
-}
-
-export function formatTicketId(id: string): string {
-  if (/^OPS-/i.test(id)) return id;
-  return `OPS-${id.padStart(4, '0')}`;
-}
-
-export interface TicketActivity {
-  ticket: Ticket;
-  kind: 'created' | 'updated';
-  date: string;
 }
 
 export function getTicketActivity(tickets: Ticket[]): TicketActivity[] {

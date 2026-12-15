@@ -1,0 +1,167 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import App from '../App';
+import { can } from '../policies/permissions';
+import { pagesForRole } from '../routes/pages';
+
+type Role = 'employee' | 'support_staff' | 'admin';
+
+const users = {
+  employee: { id: 1, name: 'Emma Employee', email: 'e@example.test', role: 'employee', department: 'IT' },
+  support_staff: { id: 2, name: 'Sam Support', email: 's@example.test', role: 'support_staff', department: 'IT' },
+  admin: { id: 3, name: 'Ada Admin', email: 'a@example.test', role: 'admin', department: 'IT' },
+};
+
+const base = {
+  description: 'd', department: 'IT', priority: 'low', status: 'open',
+  created_at: '2026-12-10T09:00:00.000Z', updated_at: '2026-12-10T09:00:00.000Z',
+};
+
+function mockApi(role: Role) {
+  const user = users[role];
+  const tickets = [
+    { ...base, id: 1, title: 'Emma laptop', created_by: 1, assigned_to: null },
+    { ...base, id: 2, title: 'Printer jam', created_by: 1, assigned_to: 2 },
+    { ...base, id: 3, title: 'VPN down', created_by: 9, assigned_to: 3 },
+  ];
+  let history: unknown[] = [];
+  const calls: { url: string; method: string; body?: string }[] = [];
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async (input: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    calls.push({ url: input, method, body: init?.body as string | undefined });
+    if (input === '/api/auth/me') return json({ user });
+    if (input === '/api/departments') return json({ departments: [{ id: 1, name: 'IT' }] });
+    if (input === '/api/tickets') {
+      return json({ tickets: role === 'employee' ? tickets.filter((t) => t.created_by === 1) : tickets });
+    }
+    if (input === '/api/users') return json({ users: Object.values(users) });
+    if (input === '/api/dashboard/summary') return json({ total_tickets: 3, unresolved_tickets: 3, resolved_tickets: 0, by_status: {}, by_priority: {}, by_department: {} });
+    const activity = /^\/api\/tickets\/(\d+)\/activity$/.exec(input);
+    if (activity) return json({ activity: history });
+    const assign = /^\/api\/tickets\/(\d+)\/assign$/.exec(input);
+    if (assign && method === 'PATCH') {
+      const ticket = tickets.find((t) => t.id === Number(assign[1]))!;
+      ticket.assigned_to = JSON.parse(String(init?.body)).assigned_to;
+      return json({ ticket });
+    }
+    const del = /^\/api\/tickets\/(\d+)$/.exec(input);
+    if (del && method === 'DELETE') return json({ message: 'Ticket deleted' });
+    return json({ error: 'Unexpected request' }, 404);
+  }));
+  window.localStorage.setItem('opsdesk_token', 'test-token');
+  return { calls, tickets, setHistory: (entries: unknown[]) => { history = entries; } };
+}
+
+const inTable = async () => within(await screen.findByRole('table'));
+const mainNav = () => within(screen.getByRole('navigation', { name: 'Main navigation' }));
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  window.history.replaceState(null, '', '/');
+  vi.unstubAllGlobals();
+});
+
+describe('ticket management for support staff', () => {
+  it('only support staff and admins get All tickets, Assigned to me and assigning', () => {
+    for (const role of ['support_staff', 'admin'] as const) {
+      const ids = pagesForRole(role).map((page) => page.id);
+      expect(ids).toEqual(expect.arrayContaining(['All tickets', 'Assigned to me']));
+      expect(ids).not.toContain('Tickets');
+      expect(can(role, 'ticket:assign')).toBe(true);
+    }
+    const employeeIds = pagesForRole('employee').map((page) => page.id);
+    expect(employeeIds).toContain('Tickets');
+    expect(employeeIds).not.toContain('All tickets');
+    expect(employeeIds).not.toContain('Assigned to me');
+    expect(can('employee', 'ticket:assign')).toBe(false);
+  });
+
+  it('lists every ticket on All tickets and only mine on Assigned to me', async () => {
+    mockApi('support_staff');
+    render(<App />);
+    await screen.findByText(/Good morning, Sam/);
+
+    fireEvent.click(mainNav().getByRole('button', { name: /^All tickets/ }));
+    expect(await (await inTable()).findByText('Emma laptop')).toBeTruthy();
+    expect((await inTable()).getByText('Printer jam')).toBeTruthy();
+    expect((await inTable()).getByText('VPN down')).toBeTruthy();
+
+    fireEvent.click(mainNav().getByRole('button', { name: /^Assigned to me/ }));
+    expect((await screen.findAllByRole('heading', { name: 'Assigned to me' })).length).toBeGreaterThan(0);
+    await waitFor(async () => expect((await inTable()).queryByText('Emma laptop')).toBeNull());
+    expect((await inTable()).getByText('Printer jam')).toBeTruthy();
+    expect((await inTable()).queryByText('VPN down')).toBeNull();
+  });
+
+  it('lets support assign a ticket from the drawer', async () => {
+    const api = mockApi('support_staff');
+    render(<App />);
+    await screen.findByText(/Good morning, Sam/);
+    fireEvent.click(mainNav().getByRole('button', { name: /^All tickets/ }));
+    fireEvent.click(await (await inTable()).findByText('Emma laptop'));
+
+    fireEvent.click(await screen.findByRole('button', { name: /Assign to me/ }));
+    await waitFor(() => {
+      expect(api.calls).toContainEqual(expect.objectContaining({
+        url: '/api/tickets/1/assign', method: 'PATCH', body: JSON.stringify({ assigned_to: 2 }),
+      }));
+    });
+    expect(await screen.findByText('Assignment')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Assign to me/ })).toBeNull());
+  });
+
+  it('only deletes a ticket after the admin confirms', async () => {
+    const api = mockApi('admin');
+    render(<App />);
+    await screen.findByText(/Good morning, Ada/);
+    fireEvent.click(mainNav().getByRole('button', { name: /^All tickets/ }));
+    await (await inTable()).findByText('Emma laptop');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Emma laptop' }));
+    expect(api.calls.some((call) => call.method === 'DELETE')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    await waitFor(() => expect(api.calls).toContainEqual(expect.objectContaining({ url: '/api/tickets/1', method: 'DELETE' })));
+    await waitFor(async () => expect((await inTable()).queryByText('Emma laptop')).toBeNull());
+  });
+
+  it('keeps employees out of the staff pages and tools', async () => {
+    window.history.replaceState(null, '', '/all-tickets');
+    mockApi('employee');
+    render(<App />);
+    await screen.findByText(/Good morning, Emma/);
+    expect(screen.queryByRole('heading', { name: 'All tickets' })).toBeNull();
+    expect(mainNav().queryByRole('button', { name: /All tickets/ })).toBeNull();
+    expect(mainNav().queryByRole('button', { name: /Assigned to me/ })).toBeNull();
+
+    fireEvent.click(mainNav().getByRole('button', { name: /^Tickets/ }));
+    fireEvent.click(await (await inTable()).findByText('Emma laptop'));
+    expect(await screen.findByText('Request details')).toBeTruthy();
+    expect(screen.queryByText('Assignment')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull();
+  });
+
+  it('shows employees the history and new assignee of their ticket', async () => {
+    const api = mockApi('employee');
+    render(<App />);
+    await screen.findByText(/Good morning, Emma/);
+    fireEvent.click(mainNav().getByRole('button', { name: /^Tickets/ }));
+    fireEvent.click(await (await inTable()).findByText('Emma laptop'));
+    expect(await screen.findByText('No changes recorded yet.')).toBeTruthy();
+
+    // Support staff assign the ticket and move it along; the employee's open drawer catches up.
+    api.tickets[0].assigned_to = 2;
+    api.tickets[0].status = 'in_progress';
+    api.tickets[0].updated_at = '2026-12-11T09:00:00.000Z';
+    api.setHistory([{
+      id: 5, ticket_id: 1, ticket_title: 'Emma laptop', actor_id: 2, actor_name: 'Sam Support',
+      type: 'ticket_assigned', details: { assignee_name: 'Sam Support' }, created_at: '2026-12-11T09:00:00.000Z',
+    }]);
+    fireEvent.focus(window);
+
+    expect(await screen.findByText('Assigned to Sam Support')).toBeTruthy();
+    // The status change made by support is visible too.
+    expect((await screen.findAllByText('In progress')).length).toBeGreaterThan(0);
+  });
+});

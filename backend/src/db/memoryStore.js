@@ -7,6 +7,8 @@ function createMemoryStore() {
   const users = [];
   const tickets = [];
   const activity = [];
+  const comments = [];
+  let nextCommentId = 1;
   const departments = [];
   let nextDepartmentId = 1;
   let nextActivityId = 1;
@@ -16,6 +18,15 @@ function createMemoryStore() {
       ...department,
       ticket_count: tickets.filter((t) => t.department === department.name).length,
       user_count: users.filter((u) => u.department === department.name).length,
+    };
+  }
+
+  function presentComment(comment) {
+    const author = users.find((u) => u.id === comment.author_id);
+    return {
+      ...comment,
+      author_name: author ? author.name : null,
+      author_role: author ? author.role : null,
     };
   }
 
@@ -63,6 +74,45 @@ function createMemoryStore() {
       };
       users.push(user);
       return sanitizeUser(user);
+    },
+
+    async deleteDepartment(name) {
+      const index = departments.indexOf(name);
+      if (index === -1) return false;
+      departments.splice(index, 1);
+      return true;
+    },
+
+    async updateUser(id,{ name, email, role, department, passwordHash }) {
+      const user = users.find((u) => u.id === id);
+      if (!user) return null;
+      if (email !== undefined && users.some((u) => u.id !== id && u.email === email)) {
+        const err = new Error("Duplicate email");
+        err.code = "23505";
+        throw err;
+      }
+      if (name !== undefined) user.name = name;
+      if (email !== undefined) user.email = email;
+      if (role !== undefined) user.role = role;
+      if (department !== undefined) user.department = department;
+      if (passwordHash !== undefined) user.password_hash = passwordHash;
+      return sanitizeUser(user);
+    },
+
+    async deleteUser(id) {
+      const index = users.findIndex((u) => u.id === id);
+      if (index === -1) return false;
+      users.splice(index, 1);
+      // Mirror the database foreign keys: drop their tickets, unassign the rest.
+      for (let i = tickets.length - 1; i >= 0; i -= 1) {
+        if (tickets[i].created_by === id) tickets.splice(i, 1);
+        else if (tickets[i].assigned_to === id) tickets[i].assigned_to = null;
+      }
+      for (let i = comments.length - 1; i >= 0; i -= 1) {
+        if (!tickets.some((t) => t.id === comments[i].ticket_id)) comments.splice(i, 1);
+        else if (comments[i].author_id === id) comments[i].author_id = null;
+      }
+      return true;
     },
 
     async listUsers() {
@@ -144,6 +194,47 @@ function createMemoryStore() {
       return { ...ticket };
     },
 
+    // Ticket write + activity entry succeed or fail together; the ticket is restored on failure.
+    async createTicketWithActivity(data, buildActivity) {
+      const ticket = await this.createTicket(data);
+      try {
+        await this.createActivity(buildActivity(ticket));
+      } catch (err) {
+        const index = tickets.findIndex((t) => t.id === ticket.id);
+        if (index !== -1) tickets.splice(index, 1);
+        throw err;
+      }
+      return ticket;
+    },
+
+    async updateTicketWithActivity(id, updates, activityEntry) {
+      const before = tickets.find((t) => t.id === id);
+      if (!before) return null;
+      const snapshot = { ...before };
+      const ticket = await this.updateTicket(id, updates);
+      try {
+        if (activityEntry) await this.createActivity({ ticketId: id, ...activityEntry });
+      } catch (err) {
+        Object.assign(before, snapshot);
+        throw err;
+      }
+      return ticket;
+    },
+
+    async assignTicketWithActivity(id, assignedTo, activityEntry) {
+      const before = tickets.find((t) => t.id === id);
+      if (!before) return null;
+      const snapshot = { ...before };
+      const ticket = await this.assignTicket(id, assignedTo);
+      try {
+        await this.createActivity({ ticketId: id, ...activityEntry });
+      } catch (err) {
+        Object.assign(before, snapshot);
+        throw err;
+      }
+      return ticket;
+    },
+
     async deleteTicket(id) {
       const index = tickets.findIndex((t) => t.id === id);
       if (index === -1) return false;
@@ -151,7 +242,33 @@ function createMemoryStore() {
       for (let i = activity.length - 1; i >= 0; i -= 1) {
         if (activity[i].ticket_id === id) activity.splice(i, 1);
       }
+      for (let i = comments.length - 1; i >= 0; i -= 1) {
+        if (comments[i].ticket_id === id) comments.splice(i, 1);
+      }
       return true;
+    },
+
+    async listComments(ticketId) {
+      return comments.filter((c) => c.ticket_id === ticketId).map((c) => presentComment(c));
+    },
+
+    async createCommentWithActivity({ ticketId, authorId, body }, buildActivity) {
+      const comment = {
+        id: nextCommentId++,
+        ticket_id: ticketId,
+        author_id: authorId,
+        body,
+        created_at: new Date().toISOString(),
+      };
+      comments.push(comment);
+      const presented = presentComment(comment);
+      try {
+        await this.createActivity(buildActivity(presented));
+      } catch (err) {
+        comments.splice(comments.indexOf(comment), 1);
+        throw err;
+      }
+      return presented;
     },
 
     async createActivity({ ticketId, actorId, type, details }) {
@@ -195,6 +312,40 @@ function createMemoryStore() {
             created_at: a.created_at,
           };
         });
+    },
+
+    async findActivityById(id) {
+      const entry = activity.find((a) => a.id === id);
+      if (!entry) return null;
+      const ticket = tickets.find((t) => t.id === entry.ticket_id);
+      if (!ticket) return null;
+      const actor = users.find((u) => u.id === entry.actor_id);
+      return {
+        id: entry.id,
+        ticket_id: entry.ticket_id,
+        ticket_title: ticket.title,
+        ticket_created_by: ticket.created_by,
+        actor_id: entry.actor_id,
+        actor_name: actor ? actor.name : null,
+        type: entry.type,
+        details: entry.details,
+        created_at: entry.created_at,
+      };
+    },
+
+    async updateActivity(id, { type, details }) {
+      const entry = activity.find((a) => a.id === id);
+      if (!entry) return null;
+      if (type !== undefined) entry.type = type;
+      if (details !== undefined) entry.details = details;
+      return this.findActivityById(id);
+    },
+
+    async deleteActivity(id) {
+      const index = activity.findIndex((a) => a.id === id);
+      if (index === -1) return false;
+      activity.splice(index, 1);
+      return true;
     },
 
     async listDepartments() {
