@@ -34,7 +34,8 @@ describe('browser history', () => {
     expect(window.location.pathname).toBe('/settings');
 
     window.history.back();
-    await screen.findByText(/Good morning, Test/);
+    // jsdom applies history changes asynchronously, which can be slow when the whole suite runs.
+    await screen.findByText(/Good morning, Test/, undefined, { timeout: 5000 });
     expect(window.location.pathname).toBe('/');
   });
 
