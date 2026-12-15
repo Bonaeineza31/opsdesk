@@ -26,9 +26,13 @@ interface TicketListProps {
   /** Row actions. Leave out for a read-only table. */
   onEdit?: (ticket: Ticket) => void;
   onDelete?: (ticket: Ticket) => void;
+  /** Show who each ticket is assigned to (support staff and admins). */
+  showAssignee?: boolean;
+  /** Replaces the default empty-table message. */
+  emptyMessage?: string;
 }
 
-export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSelect, onViewAll, showFilters, scope = 'own', title, onEdit, onDelete }: TicketListProps) {
+export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSelect, onViewAll, showFilters, scope = 'own', title, onEdit, onDelete, showAssignee = false, emptyMessage }: TicketListProps) {
   const hasActions = Boolean(onEdit || onDelete);
   const subtitle = showFilters
     ? (scope === 'all' ? 'Every request submitted across the workspace.' : 'Keep track of your submitted support requests.')
@@ -55,7 +59,7 @@ export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSe
       )}
       <div className="table-wrap">
         <table>
-          <thead><tr><th>REQUEST</th><th>STATUS</th><th>PRIORITY</th><th>DEPARTMENT</th><th>CREATED</th>{hasActions && <th><span className="sr-only">Actions</span></th>}<th><span className="sr-only">Open request</span></th></tr></thead>
+          <thead><tr><th>REQUEST</th><th>STATUS</th><th>PRIORITY</th><th>DEPARTMENT</th>{showAssignee && <th>ASSIGNED TO</th>}<th>CREATED</th>{hasActions && <th><span className="sr-only">Actions</span></th>}<th><span className="sr-only">Open request</span></th></tr></thead>
           <tbody>
             {tickets.length ? tickets.map((ticket) => (
               <tr key={ticket.id} onClick={() => onSelect(ticket)} tabIndex={0} onKeyDown={(event) => { if (event.key === 'Enter') onSelect(ticket); }}>
@@ -63,6 +67,7 @@ export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSe
                 <td><StatusBadge status={ticket.status} /></td>
                 <td><PriorityBadge priority={ticket.priority} /></td>
                 <td><span className="department-cell">{ticket.department}</span></td>
+                {showAssignee && <td><span className="department-cell">{ticket.assignee ?? 'Unassigned'}</span></td>}
                 <td><span className="date-cell">{formatDate(ticket.createdAt)}</span></td>
                 {hasActions && (
                   <td onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
@@ -74,7 +79,7 @@ export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSe
                 )}
                 <td><button className="row-arrow" aria-label={`View ${ticket.title}`}><ArrowRight size={16} /></button></td>
               </tr>
-            )) : <tr><td className="empty-row" colSpan={hasActions ? 7 : 6}>{query ? `No requests match “${query}”.` : 'No requests to show.'}</td></tr>}
+            )) : <tr><td className="empty-row" colSpan={(hasActions ? 7 : 6) + (showAssignee ? 1 : 0)}>{query ? `No requests match “${query}”.` : emptyMessage ?? 'No requests to show.'}</td></tr>}
           </tbody>
         </table>
       </div>

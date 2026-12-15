@@ -86,10 +86,10 @@ describe('role-based screens', () => {
     await screen.findByText(/Good morning, Test/);
 
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
-    expect(within(nav).getByRole('button', { name: /^Tickets/ })).toBeTruthy();
+    expect(within(nav).getByRole('button', { name: /^(All tickets|Tickets)/ })).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Administration' })).toBeNull();
 
-    fireEvent.click(within(nav).getByRole('button', { name: /^Tickets/ }));
+    fireEvent.click(within(nav).getByRole('button', { name: /^(All tickets|Tickets)/ }));
     const table = within(await screen.findByRole('table'));
     expect(table.getByText('Colleague printer issue')).toBeTruthy();
     expect(table.getByText('My own laptop issue')).toBeTruthy();
@@ -104,7 +104,7 @@ describe('role-based screens', () => {
     mockApi('employee');
     render(<App />);
     await screen.findByText(/Good morning, Test/);
-    expect(screen.getByRole('button', { name: /^Tickets/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^(All tickets|Tickets)/ })).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Administration' })).toBeNull();
     expect(screen.queryByText('Colleague printer issue')).toBeNull();
   });
@@ -114,7 +114,7 @@ describe('role-based screens', () => {
     render(<App />);
     await screen.findByText(/Good morning, Test/);
 
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: /^Tickets/ }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: /^(All tickets|Tickets)/ }));
     fireEvent.click(within(await screen.findByRole('table')).getByText('Colleague printer issue'));
     const drawer = await screen.findByRole('dialog');
     expect(within(drawer).getByRole('button', { name: /Edit/ })).toBeTruthy();
@@ -169,7 +169,7 @@ describe('role-based screens', () => {
     const { fetchMock } = mockApi('support_staff');
     render(<App />);
     await screen.findByText(/Good morning, Test/);
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: /^Tickets/ }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: /^(All tickets|Tickets)/ }));
     fireEvent.click(within(await screen.findByRole('table')).getByText('Colleague printer issue'));
 
     const drawer = await screen.findByRole('dialog');
@@ -197,7 +197,7 @@ describe('role-based screens', () => {
     render(<App />);
     await screen.findByText(/Good morning, Test/);
 
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: /^Tickets/ }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: /^(All tickets|Tickets)/ }));
     const table = within(await screen.findByRole('table'));
     expect(screen.getByRole('button', { name: /Add ticket/ })).toBeTruthy();
     expect(table.getByRole('button', { name: 'Edit Colleague printer issue' })).toBeTruthy();
@@ -222,7 +222,7 @@ describe('role-based screens', () => {
       const { unmount } = render(<App />);
       await screen.findByText(/Good morning, Test/);
 
-      fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: /^Tickets/ }));
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: /^(All tickets|Tickets)/ }));
       const table = within(await screen.findByRole('table'));
       expect(screen.getByRole('button', { name: /Add ticket/ })).toBeTruthy();
       expect(table.getByText('My own laptop issue')).toBeTruthy();

@@ -1,4 +1,4 @@
-export type ActivityType = 'ticket_created' | 'ticket_updated' | 'status_changed' | 'ticket_assigned' | 'note';
+export type ActivityType = 'ticket_created' | 'ticket_updated' | 'status_changed' | 'ticket_assigned' | 'note' | 'comment_added';
 
 /** One row of the `ticket_activity` table, as the API returns it. */
 export interface ActivityEntry {

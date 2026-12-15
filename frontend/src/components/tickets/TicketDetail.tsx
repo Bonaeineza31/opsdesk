@@ -1,14 +1,22 @@
-import { useState } from 'react';
-import { CheckCircle2, Clock3, Pencil, RotateCcw, Ticket as TicketIcon, Trash2, X } from 'lucide-react';
-import type { Ticket, TicketUpdate } from '../../models';
+import { useEffect, useState } from 'react';
+import { CheckCircle2, Pencil, RotateCcw, Ticket as TicketIcon, Trash2, X } from 'lucide-react';
+import type { ApiUser, Ticket, TicketUpdate } from '../../models';
 import { errorMessage, formatDate, formatTicketId } from '../../utils';
 import { PriorityBadge, StatusBadge } from '../common/Badges';
 import { ConfirmButton } from '../common/ConfirmButton';
 import { ModalBackdrop } from '../common/ModalBackdrop';
+import { TicketComments } from './TicketComments';
+import { TicketAssign } from './TicketAssign';
 import { TicketEditForm } from './TicketEditForm';
+import { TicketHistory } from './TicketHistory';
 
 interface TicketDetailProps {
   ticket: Ticket;
+  token: string;
+  currentUser: ApiUser;
+  /** People a ticket can be assigned to; only passed to staff who may assign. */
+  assignees?: ApiUser[];
+  onAssign?: (ticket: Ticket, assignee: ApiUser) => Promise<Ticket>;
   departments: string[];
   /** Admin-only abilities. Support staff and employees get a read-only view. */
   /** Support staff and admins can resolve (and reopen) a request. */
@@ -22,11 +30,15 @@ interface TicketDetailProps {
   onClose: () => void;
 }
 
-export function TicketDetail({ ticket, departments, canResolve, canEdit, canDelete, startEditing = false, onUpdate, onDelete, onClose }: TicketDetailProps) {
+export function TicketDetail({ ticket, token, currentUser, assignees = [], onAssign, departments, canResolve, canEdit, canDelete, startEditing = false, onUpdate, onDelete, onClose }: TicketDetailProps) {
   const [current, setCurrent] = useState(ticket);
   const [isEditing, setIsEditing] = useState(startEditing && canEdit);
   const [error, setError] = useState('');
   const [isChangingStatus, setIsChangingStatus] = useState(false);
+  const [historyVersion, setHistoryVersion] = useState(0);
+
+  // Show changes made elsewhere (e.g. support updated the ticket) while the drawer is open.
+  useEffect(() => { setCurrent(ticket); }, [ticket]);
 
   async function save(updates: TicketUpdate) {
     setCurrent(await onUpdate(current, updates));
@@ -76,7 +88,9 @@ export function TicketDetail({ ticket, departments, canResolve, canEdit, canDele
             <div className="detail-separator" />
             <div className="detail-section-title">Request details</div>
             <dl className="detail-list"><div><dt>Department</dt><dd>{current.department}</dd></div><div><dt>Created by</dt><dd>{current.createdBy}</dd></div><div><dt>Assigned to</dt><dd>{current.assignee ?? 'Awaiting assignment'}</dd></div><div><dt>Created</dt><dd>{formatDate(current.createdAt)}</dd></div></dl>
-            <div className="detail-update"><div className="update-avatar">O</div><div><strong>OpsDesk Support</strong><p>We’ll notify you as soon as there’s an update on this request.</p><span><Clock3 size={12} /> Just now</span></div></div>
+            <TicketComments token={token} ticket={current} currentUser={currentUser} onPosted={() => setHistoryVersion((version) => version + 1)} />
+            {onAssign && <TicketAssign ticket={current} currentUser={currentUser} assignees={assignees} onAssign={onAssign} onAssigned={setCurrent} />}
+            <TicketHistory token={token} ticket={current} refreshKey={historyVersion} />
             {error && <p className="settings-feedback settings-feedback--error" role="alert">{error}</p>}
             {(canResolve || canEdit || canDelete) && (
               <div className="detail-admin-actions">

@@ -6,6 +6,8 @@ export interface Ticket {
   id: string;
   recordId?: number | string;
   createdById?: number | string;
+  /** Id of the support user the ticket is assigned to, if any. */
+  assigneeId?: number | string | null;
   title: string;
   description: string;
   department: string;
@@ -29,6 +31,17 @@ export interface ApiTicket {
   assigned_to: number | string | null;
   created_at: string;
   updated_at?: string;
+}
+
+/** One comment on a ticket, as the API returns it. */
+export interface TicketComment {
+  id: number | string;
+  ticket_id: number | string;
+  author_id: number | string | null;
+  author_name: string | null;
+  author_role: 'employee' | 'support_staff' | 'admin' | null;
+  body: string;
+  created_at: string;
 }
 
 export interface TicketInput {

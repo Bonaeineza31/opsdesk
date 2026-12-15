@@ -1,5 +1,5 @@
 const express = require("express");
-const { PRIORITIES, STATUSES } = require("../config/constants");
+const { MAX_COMMENT_LENGTH, PRIORITIES, STATUSES } = require("../config/constants");
 const { validateDepartment } = require("../utils/departments");
 const { parseLimit } = require("../utils/validation");
 const { isNonEmptyString, parsePositiveInt } = require("../utils/validation");
@@ -29,20 +29,25 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         });
       }
 
-      const ticket = await store.createTicket({
-        title: title.trim(),
-        description: description.trim(),
-        department: departmentCheck.department.name,
-        priority,
-        createdBy: req.user.id,
-      });
-
-      await store.createActivity({
-        ticketId: ticket.id,
-        actorId: req.user.id,
-        type: "ticket_created",
-        details: { title: ticket.title, department: ticket.department, priority: ticket.priority },
-      });
+      const ticket = await store.createTicketWithActivity(
+        {
+          title: title.trim(),
+          description: description.trim(),
+          department: departmentCheck.department.name,
+          priority,
+          createdBy: req.user.id,
+        },
+        (created) => ({
+          ticketId: created.id,
+          actorId: req.user.id,
+          type: "ticket_created",
+          details: {
+            title: created.title,
+            department: created.department,
+            priority: created.priority,
+          },
+        })
+      );
 
       return res.status(201).json({ ticket });
     } catch (err) {
@@ -120,6 +125,67 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
     }
   });
 
+  // Loads the ticket and checks the caller may see it. Sends the error response and returns
+  // null when they may not (employees only reach their own tickets).
+  async function loadAccessibleTicket(req, res) {
+    const ticketId = parsePositiveInt(req.params.id);
+    const ticket = ticketId ? await store.findTicketById(ticketId) : null;
+    if (!ticket) {
+      res.status(404).json({ error: "Ticket not found" });
+      return null;
+    }
+    if (req.user.role === "employee" && ticket.created_by !== req.user.id) {
+      res.status(403).json({ error: "Forbidden: you can only access your own tickets" });
+      return null;
+    }
+    return ticket;
+  }
+
+  router.get("/:id/comments", async (req, res, next) => {
+    try {
+      const ticket = await loadAccessibleTicket(req, res);
+      if (!ticket) return undefined;
+      const comments = await store.listComments(ticket.id);
+      return res.status(200).json({ comments });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.post("/:id/comments", async (req, res, next) => {
+    try {
+      const ticket = await loadAccessibleTicket(req, res);
+      if (!ticket) return undefined;
+
+      const { body } = req.body || {};
+      if (!isNonEmptyString(body)) {
+        return res.status(400).json({ error: "Comment text is required" });
+      }
+      const text = body.trim();
+      if (text.length > MAX_COMMENT_LENGTH) {
+        return res
+          .status(400)
+          .json({ error: `Comment must be ${MAX_COMMENT_LENGTH} characters or fewer` });
+      }
+
+      const comment = await store.createCommentWithActivity(
+        { ticketId: ticket.id, authorId: req.user.id, body: text },
+        (created) => ({
+          ticketId: ticket.id,
+          actorId: req.user.id,
+          type: "comment_added",
+          details: {
+            comment_id: created.id,
+            excerpt: text.length > 140 ? `${text.slice(0, 137)}...` : text,
+          },
+        })
+      );
+      return res.status(201).json({ comment });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   router.patch("/:id", requireRole("support_staff", "admin"), async (req, res, next) => {
     try {
       const ticketId = parsePositiveInt(req.params.id);
@@ -182,14 +248,20 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         }
       }
 
-      const ticket = await store.updateTicket(ticketId, updates);
-      if (Object.keys(changes).length > 0) {
-        await store.createActivity({
-          ticketId,
-          actorId: req.user.id,
-          type: changes.status ? "status_changed" : "ticket_updated",
-          details: { changes },
-        });
+      const hasChanges = Object.keys(changes).length > 0;
+      const ticket = await store.updateTicketWithActivity(
+        ticketId,
+        updates,
+        hasChanges
+          ? {
+              actorId: req.user.id,
+              type: changes.status ? "status_changed" : "ticket_updated",
+              details: { changes },
+            }
+          : null
+      );
+      if (!ticket) {
+        return res.status(404).json({ error: "Ticket not found" });
       }
       return res.status(200).json({ ticket });
     } catch (err) {
@@ -221,9 +293,7 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         });
       }
 
-      const ticket = await store.assignTicket(ticketId, assigneeId);
-      await store.createActivity({
-        ticketId,
+      const ticket = await store.assignTicketWithActivity(ticketId, assigneeId, {
         actorId: req.user.id,
         type: "ticket_assigned",
         details: {
@@ -232,6 +302,9 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
           assignee_name: assignee.name,
         },
       });
+      if (!ticket) {
+        return res.status(404).json({ error: "Ticket not found" });
+      }
       return res.status(200).json({ ticket });
     } catch (err) {
       return next(err);

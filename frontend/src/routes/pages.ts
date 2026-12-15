@@ -2,6 +2,8 @@ import {
   Activity,
   BookOpen,
   ClipboardList,
+  UserCheck,
+  ListChecks,
   Building2,
   LayoutDashboard,
   Settings,
@@ -14,6 +16,8 @@ import { can, type Permission } from '../policies/permissions';
 export type PageId =
   | 'Overview'
   | 'Tickets'
+  | 'All tickets'
+  | 'Assigned to me'
   | 'Knowledge base'
   | 'Activity'
   | 'Settings'
@@ -28,11 +32,15 @@ export interface PageDefinition {
   section: NavSection;
   /** When set, only roles holding this permission see the page. */
   permission?: Permission;
+  /** When set, only these roles see the page. */
+  roles?: readonly UserRole[];
 }
 
 export const PAGES: PageDefinition[] = [
   { id: 'Overview', icon: LayoutDashboard, section: 'workspace' },
-  { id: 'Tickets', icon: ClipboardList, section: 'workspace' },
+  { id: 'Tickets', icon: ClipboardList, section: 'workspace', roles: ['employee'] },
+  { id: 'All tickets', icon: ListChecks, section: 'workspace', permission: 'ticket:viewAll' },
+  { id: 'Assigned to me', icon: UserCheck, section: 'workspace', permission: 'ticket:assign' },
   { id: 'Knowledge base', icon: BookOpen, section: 'workspace' },
   { id: 'Activity', icon: Activity, section: 'tools' },
   { id: 'Settings', icon: Settings, section: 'tools' },
@@ -47,7 +55,9 @@ export const SECTION_LABELS: Record<NavSection, { title: string; ariaLabel: stri
 };
 
 export function pagesForRole(role: UserRole): PageDefinition[] {
-  return PAGES.filter((page) => !page.permission || can(role, page.permission));
+  return PAGES.filter(
+    (page) => (!page.permission || can(role, page.permission)) && (!page.roles || page.roles.includes(role)),
+  );
 }
 
 export function canOpenPage(role: UserRole, id: PageId): boolean {
