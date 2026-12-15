@@ -9,7 +9,40 @@ const DEPARTMENT_SELECT = `
          (SELECT COUNT(*)::int FROM users u WHERE u.department = d.name) AS user_count
   FROM departments d`;
 
+async function insertActivity(db, { ticketId, actorId, type, details }) {
+  const { rows } = await db.query(
+    `INSERT INTO ticket_activity (ticket_id, actor_id, type, details)
+     VALUES ($1, $2, $3, $4::jsonb)
+     RETURNING id`,
+    [ticketId, actorId, type, JSON.stringify(details || {})]
+  );
+  return rows[0];
+}
+
+const TICKET_COLUMNS =
+  "id, title, description, department, priority, status, created_by, assigned_to, created_at, updated_at";
+
 function createPostgresStore(pool) {
+  // Runs fn(client) in one transaction: commits if it resolves, rolls back if it throws.
+  async function inTransaction(fn) {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await fn(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (err) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // keep the original error
+      }
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
   return {
     type: "postgres",
 
@@ -228,14 +261,59 @@ function createPostgresStore(pool) {
       return rowCount > 0;
     },
 
-    async createActivity({ ticketId, actorId, type, details }) {
-      const { rows } = await pool.query(
-        `INSERT INTO ticket_activity (ticket_id, actor_id, type, details)
-         VALUES ($1, $2, $3, $4::jsonb)
-         RETURNING id`,
-        [ticketId, actorId, type, JSON.stringify(details || {})]
-      );
-      return rows[0];
+    async createActivity(entry) {
+      return insertActivity(pool, entry);
+    },
+
+    // The ticket write and its activity entry commit or roll back together.
+    async createTicketWithActivity(ticket, buildActivity) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO tickets (title, description, department, priority, status, created_by, assigned_to)
+           VALUES ($1, $2, $3, $4, 'open', $5, NULL)
+           RETURNING ${TICKET_COLUMNS}`,
+          [ticket.title, ticket.description, ticket.department, ticket.priority, ticket.createdBy]
+        );
+        const created = rows[0];
+        await insertActivity(client, buildActivity(created));
+        return created;
+      });
+    },
+
+    async updateTicketWithActivity(id, updates, activity) {
+      return inTransaction(async (client) => {
+        const setClauses = [];
+        const params = [];
+        for (const field of ["title", "description", "department", "priority", "status"]) {
+          if (updates[field] !== undefined) {
+            params.push(updates[field]);
+            setClauses.push(`${field} = $${params.length}`);
+          }
+        }
+        setClauses.push("updated_at = NOW()");
+        params.push(id);
+        const { rows } = await client.query(
+          `UPDATE tickets SET ${setClauses.join(", ")} WHERE id = $${params.length}
+           RETURNING ${TICKET_COLUMNS}`,
+          params
+        );
+        if (!rows[0]) return null;
+        if (activity) await insertActivity(client, { ticketId: id, ...activity });
+        return rows[0];
+      });
+    },
+
+    async assignTicketWithActivity(id, assignedTo, activity) {
+      return inTransaction(async (client) => {
+        const { rows } = await client.query(
+          `UPDATE tickets SET assigned_to = $1, updated_at = NOW() WHERE id = $2
+           RETURNING ${TICKET_COLUMNS}`,
+          [assignedTo, id]
+        );
+        if (!rows[0]) return null;
+        await insertActivity(client, { ticketId: id, ...activity });
+        return rows[0];
+      });
     },
 
     async listActivity({ ticketId, type, createdBy, limit = 50 } = {}) {
