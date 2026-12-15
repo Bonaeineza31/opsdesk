@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Activity, MessageSquarePlus, Plus } from 'lucide-react';
-import { ActivityItem } from '../components/activity/ActivityItem';
+import { ActivityGroup } from '../components/activity/ActivityGroup';
 import { ActivityNoteModal } from '../components/activity/ActivityNoteModal';
 import { PageHeader } from '../components/common/PageHeader';
 import { useActivity } from '../hooks';
@@ -27,6 +27,15 @@ export function ActivityPage({ token, user, tickets, onSelect, onCreate, onNotic
     () => (isFallback ? activityFromTickets(tickets) : entries).slice(0, 50),
     [isFallback, tickets, entries],
   );
+  // One card per ticket (newest activity first), so repeated changes don't look like duplicates.
+  const groups = useMemo(() => {
+    const byTicket = new Map<string, ActivityEntry[]>();
+    for (const entry of shown) {
+      const key = String(entry.ticket_id);
+      byTicket.set(key, [...(byTicket.get(key) ?? []), entry]);
+    }
+    return [...byTicket.values()];
+  }, [shown]);
   const ticketFor = (entry: ActivityEntry) => tickets.find((ticket) => String(ticket.recordId) === String(entry.ticket_id));
 
   const canAdd = !isFallback && can(user.role, 'activity:create') && tickets.length > 0;
@@ -66,18 +75,18 @@ export function ActivityPage({ token, user, tickets, onSelect, onCreate, onNotic
       />
       <section className="panel activity-panel">
         <div className="activity-panel-heading">
-          <div><h2>Recent ticket activity</h2><p>Latest activity first · showing up to 50 entries</p></div>
-          <span className="count-pill">{shown.length}</span>
+          <div><h2>Recent ticket activity</h2><p>One card per ticket · latest activity first</p></div>
+          <span className="count-pill">{groups.length}</span>
         </div>
         {isFallback && <p className="activity-fallback">The activity log is unavailable right now, so this list is built from your tickets.</p>}
-        {shown.length ? (
+        {groups.length ? (
           <ol className="activity-list">
-            {shown.map((entry) => (
-              <ActivityItem
-                key={entry.id}
-                entry={entry}
-                ticket={ticketFor(entry)}
-                canEdit={canManage && entry.type === 'note'}
+            {groups.map((entries) => (
+              <ActivityGroup
+                key={entries[0].ticket_id}
+                entries={entries}
+                ticket={ticketFor(entries[0])}
+                canEdit={(entry) => canManage && entry.type === 'note'}
                 canDelete={canManage}
                 onOpenTicket={onSelect}
                 onEdit={setEditing}

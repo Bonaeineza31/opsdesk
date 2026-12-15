@@ -30,9 +30,11 @@ interface TicketListProps {
   showAssignee?: boolean;
   /** Replaces the default empty-table message. */
   emptyMessage?: string;
+  /** Replaces the default line under the heading. */
+  subtitle?: string;
 }
 
-export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSelect, onViewAll, showFilters, scope = 'own', title, onEdit, onDelete, showAssignee = false, emptyMessage }: TicketListProps) {
+export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSelect, onViewAll, showFilters, scope = 'own', title, onEdit, onDelete, showAssignee = false, emptyMessage, subtitle: subtitleOverride }: TicketListProps) {
   const hasActions = Boolean(onEdit || onDelete);
   const subtitle = showFilters
     ? (scope === 'all' ? 'Every request submitted across the workspace.' : 'Keep track of your submitted support requests.')
@@ -43,7 +45,7 @@ export function TicketList({ tickets, query, statusFilter, setStatusFilter, onSe
       <div className="panel-heading tickets-heading">
         <div>
           <div className="title-inline"><h2>{title ?? (showFilters ? 'All requests' : 'Recent requests')}</h2><span className="count-pill">{tickets.length}</span></div>
-          <p>{subtitle}</p>
+          <p>{subtitleOverride ?? subtitle}</p>
         </div>
         <button className="text-button" onClick={onViewAll}>{showFilters ? 'Back to overview' : 'View all requests'} <ArrowRight size={15} /></button>
       </div>

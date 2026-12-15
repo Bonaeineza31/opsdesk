@@ -116,7 +116,7 @@ function App() {
   async function createTicket(input: TicketInput) {
     setIsSubmittingTicket(true);
     try {
-      const { warning } = await workspace.addTicket(input);
+      const { warning } = await workspace.addTicket(input, assignees);
       setStatusFilter('all');
       setQuery('');
       setIsCreateOpen(false);
@@ -133,6 +133,12 @@ function App() {
     const updated = await workspace.editTicket(ticket, updates);
     const onlyStatus = Object.keys(updates).length === 1 && updates.status !== undefined;
     flash(onlyStatus ? (updates.status === 'resolved' ? 'Request marked as resolved.' : 'Request reopened.') : 'Ticket updated.');
+    return updated;
+  }
+
+  async function assignFromQueue(ticket: Ticket, assignee: Parameters<typeof workspace.assign>[1]) {
+    const updated = await workspace.assign(ticket, assignee);
+    flash(`Assigned to ${assignee.name}.`);
     return updated;
   }
 
@@ -203,14 +209,13 @@ function App() {
           />
         );
       case 'Tickets':
-      case 'All tickets':
-      case 'Assigned to me': {
-        const view: TicketsView = page === 'Assigned to me' ? 'assigned' : page === 'All tickets' ? 'all' : 'own';
+      case 'All tickets': {
+        const view: TicketsView = page === 'All tickets' ? 'all' : 'own';
         return (
           <TicketsManagePage
             user={user}
             view={view}
-            tickets={view === 'assigned' ? pageTickets.filter((ticket) => String(ticket.assigneeId) === String(user.id)) : pageTickets}
+            tickets={pageTickets}
             query={query}
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}
@@ -219,6 +224,13 @@ function App() {
             onDelete={(ticket) => void deleteTicketFromTable(ticket)}
             onCreate={() => openCreateTicket()}
             onBack={() => setActivePage('Overview')}
+            queue={canAssign ? {
+              tickets: tickets.filter((ticket) => ticket.assigneeId == null && (ticket.status === 'open' || ticket.status === 'in_progress')),
+              assignees,
+              departments,
+              onAssign: assignFromQueue,
+              onUpdate: updateTicket,
+            } : undefined}
           />
         );
       }
@@ -280,6 +292,8 @@ function App() {
       {isCreateOpen && (
         <CreateTicketModal
           departments={departments}
+          assignees={canAssign ? assignees : undefined}
+          currentUserId={user.id}
           isSubmitting={isSubmittingTicket}
           onClose={() => setIsCreateOpen(false)}
           onCreate={(input) => void createTicket(input)}

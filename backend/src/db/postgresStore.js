@@ -298,9 +298,9 @@ function createPostgresStore(pool) {
       return inTransaction(async (client) => {
         const { rows } = await client.query(
           `INSERT INTO tickets (title, description, department, priority, status, created_by, assigned_to)
-           VALUES ($1, $2, $3, $4, 'open', $5, NULL)
+           VALUES ($1, $2, $3, $4, 'open', $5, $6)
            RETURNING ${TICKET_COLUMNS}`,
-          [ticket.title, ticket.description, ticket.department, ticket.priority, ticket.createdBy]
+          [ticket.title, ticket.description, ticket.department, ticket.priority, ticket.createdBy, ticket.assignedTo || null]
         );
         const created = rows[0];
         await insertActivity(client, buildActivity(created));

@@ -40,8 +40,14 @@ export function TicketDetail({ ticket, token, currentUser, assignees = [], onAss
   // Show changes made elsewhere (e.g. support updated the ticket) while the drawer is open.
   useEffect(() => { setCurrent(ticket); }, [ticket]);
 
-  async function save(updates: TicketUpdate) {
-    setCurrent(await onUpdate(current, updates));
+  async function save(updates: TicketUpdate, assigneeId?: string) {
+    const updated = await onUpdate(current, updates);
+    setCurrent(updated);
+    // The assignee is its own API call; only make it when the person actually changed.
+    const person = assigneeId ? assignees.find((item) => String(item.id) === assigneeId) : undefined;
+    if (person && onAssign && String(updated.assigneeId) !== assigneeId) {
+      setCurrent(await onAssign(updated, person));
+    }
     setIsEditing(false);
   }
 
@@ -78,7 +84,7 @@ export function TicketDetail({ ticket, token, currentUser, assignees = [], onAss
         {isEditing ? (
           <>
             <h2 id="detail-title">Edit request</h2>
-            <TicketEditForm ticket={current} departments={departments} onSave={save} onCancel={() => setIsEditing(false)} />
+            <TicketEditForm ticket={current} departments={departments} assignees={onAssign ? assignees : undefined} onSave={save} onCancel={() => setIsEditing(false)} />
           </>
         ) : (
           <>
@@ -89,7 +95,7 @@ export function TicketDetail({ ticket, token, currentUser, assignees = [], onAss
             <div className="detail-section-title">Request details</div>
             <dl className="detail-list"><div><dt>Department</dt><dd>{current.department}</dd></div><div><dt>Created by</dt><dd>{current.createdBy}</dd></div><div><dt>Assigned to</dt><dd>{current.assignee ?? 'Awaiting assignment'}</dd></div><div><dt>Created</dt><dd>{formatDate(current.createdAt)}</dd></div></dl>
             <TicketComments token={token} ticket={current} currentUser={currentUser} onPosted={() => setHistoryVersion((version) => version + 1)} />
-            {onAssign && <TicketAssign ticket={current} currentUser={currentUser} assignees={assignees} onAssign={onAssign} onAssigned={setCurrent} />}
+            {onAssign && <TicketAssign ticket={current} currentUser={currentUser} assignees={assignees} onAssign={onAssign} onAssigned={setCurrent} departments={departments} onUpdate={onUpdate} />}
             <TicketHistory token={token} ticket={current} refreshKey={historyVersion} />
             {error && <p className="settings-feedback settings-feedback--error" role="alert">{error}</p>}
             {(canResolve || canEdit || canDelete) && (

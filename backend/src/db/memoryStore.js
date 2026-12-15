@@ -134,7 +134,7 @@ function createMemoryStore() {
       return sanitizeUser(user);
     },
 
-    async createTicket({ title, description, department, priority, createdBy }) {
+    async createTicket({ title, description, department, priority, createdBy, assignedTo }) {
       const now = new Date().toISOString();
       const ticket = {
         id: nextTicketId++,
@@ -144,7 +144,7 @@ function createMemoryStore() {
         priority,
         status: "open",
         created_by: createdBy,
-        assigned_to: null,
+        assigned_to: assignedTo || null,
         created_at: now,
         updated_at: now,
       };

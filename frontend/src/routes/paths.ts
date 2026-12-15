@@ -5,7 +5,6 @@ const PATHS: Record<PageId, string> = {
   Overview: '/',
   Tickets: '/tickets',
   'All tickets': '/all-tickets',
-  'Assigned to me': '/assigned-to-me',
   'Knowledge base': '/knowledge-base',
   Activity: '/activity',
   Settings: '/settings',

@@ -73,9 +73,9 @@ export function useWorkspace(session: AuthenticatedSession | null) {
   }, [token, load]);
 
   /** Creates a ticket. `warning` is set when the ticket saved but the dashboard refresh failed. */
-  async function addTicket(input: TicketInput): Promise<{ ticket: Ticket; warning?: string }> {
+  async function addTicket(input: TicketInput, people: ApiUser[] = []): Promise<{ ticket: Ticket; warning?: string }> {
     if (!session) throw new Error('Please sign in again before creating a request.');
-    const ticket = await createTicket(session.token, session.user, input);
+    const ticket = await createTicket(session.token, session.user, input, people);
     setTickets((current) => [ticket, ...current]);
     try {
       await refreshSummary();
