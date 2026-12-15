@@ -8,6 +8,11 @@ function hasPostgresConfig(config) {
 
 async function createStore(config) {
   if (!hasPostgresConfig(config)) {
+    if (config.nodeEnv === "production") {
+      throw new Error(
+        "PostgreSQL is required in production. Set DATABASE_URL or configure PGHOST and PGDATABASE."
+      );
+    }
     console.warn(
       "[db] No DATABASE_URL or PGHOST/PGDATABASE configured; using in-memory store (intended for CI/testing)."
     );
