@@ -2,7 +2,6 @@ import {
   Activity,
   BookOpen,
   ClipboardList,
-  UserCheck,
   ListChecks,
   Building2,
   LayoutDashboard,
@@ -17,7 +16,6 @@ export type PageId =
   | 'Overview'
   | 'Tickets'
   | 'All tickets'
-  | 'Assigned to me'
   | 'Knowledge base'
   | 'Activity'
   | 'Settings'
@@ -40,7 +38,6 @@ export const PAGES: PageDefinition[] = [
   { id: 'Overview', icon: LayoutDashboard, section: 'workspace' },
   { id: 'Tickets', icon: ClipboardList, section: 'workspace', roles: ['employee'] },
   { id: 'All tickets', icon: ListChecks, section: 'workspace', permission: 'ticket:viewAll' },
-  { id: 'Assigned to me', icon: UserCheck, section: 'workspace', permission: 'ticket:assign', roles: ['support_staff'] },
   { id: 'Knowledge base', icon: BookOpen, section: 'workspace' },
   { id: 'Activity', icon: Activity, section: 'tools' },
   { id: 'Settings', icon: Settings, section: 'tools' },

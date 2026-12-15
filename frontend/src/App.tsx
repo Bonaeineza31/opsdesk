@@ -209,14 +209,13 @@ function App() {
           />
         );
       case 'Tickets':
-      case 'All tickets':
-      case 'Assigned to me': {
-        const view: TicketsView = page === 'Assigned to me' ? 'assigned' : page === 'All tickets' ? 'all' : 'own';
+      case 'All tickets': {
+        const view: TicketsView = page === 'All tickets' ? 'all' : 'own';
         return (
           <TicketsManagePage
             user={user}
             view={view}
-            tickets={view === 'assigned' ? pageTickets.filter((ticket) => String(ticket.assigneeId) === String(user.id)) : pageTickets}
+            tickets={pageTickets}
             query={query}
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}

@@ -74,24 +74,24 @@ afterEach(() => {
 });
 
 describe('ticket management for support staff', () => {
-  it('only support staff and admins get All tickets, Assigned to me and assigning', () => {
+  it('only support staff and admins get All tickets and assigning', () => {
     for (const role of ['support_staff', 'admin'] as const) {
       const ids = pagesForRole(role).map((page) => page.id);
       expect(ids).toContain('All tickets');
       expect(ids).not.toContain('Tickets');
       expect(can(role, 'ticket:assign')).toBe(true);
     }
-    // 'Assigned to me' is a support page; admins use All tickets and the ticket drawer.
-    expect(pagesForRole('support_staff').map((page) => page.id)).toContain('Assigned to me');
-    expect(pagesForRole('admin').map((page) => page.id)).not.toContain('Assigned to me');
+    // There is no separate 'Assigned to me' menu item for anyone.
+    for (const role of ['employee', 'support_staff', 'admin'] as const) {
+      expect(pagesForRole(role).map((page) => page.id as string)).not.toContain('Assigned to me');
+    }
     const employeeIds = pagesForRole('employee').map((page) => page.id);
     expect(employeeIds).toContain('Tickets');
     expect(employeeIds).not.toContain('All tickets');
-    expect(employeeIds).not.toContain('Assigned to me');
     expect(can('employee', 'ticket:assign')).toBe(false);
   });
 
-  it('lists every ticket on All tickets and only mine on Assigned to me', async () => {
+  it('lists every ticket on All tickets and no longer has an Assigned to me menu', async () => {
     mockApi('support_staff');
     render(<App />);
     await screen.findByText(/Good morning, Sam/);
@@ -101,18 +101,14 @@ describe('ticket management for support staff', () => {
     expect((await inTable()).getByText('Printer jam')).toBeTruthy();
     expect((await inTable()).getByText('VPN down')).toBeTruthy();
 
-    fireEvent.click(mainNav().getByRole('button', { name: /^Assigned to me/ }));
-    expect((await screen.findAllByRole('heading', { name: 'Assigned to me' })).length).toBeGreaterThan(0);
-    await waitFor(async () => expect((await inTable()).queryByText('Emma laptop')).toBeNull());
-    expect((await inTable()).getByText('Printer jam')).toBeTruthy();
-    expect((await inTable()).queryByText('VPN down')).toBeNull();
+    expect(mainNav().queryByRole('button', { name: /Assigned to me/ })).toBeNull();
   });
 
-  it('lists unassigned requests on Assigned to me and lets support pick one up or reroute it', async () => {
+  it('lists unassigned requests at the top of All tickets and lets support pick one up or reroute it', async () => {
     const api = mockApi('support_staff');
     render(<App />);
     await screen.findByText(/Good morning, Sam/);
-    fireEvent.click(mainNav().getByRole('button', { name: /^Assigned to me/ }));
+    fireEvent.click(mainNav().getByRole('button', { name: /^All tickets/ }));
 
     const queue = within(await screen.findByRole('region', { name: 'Needs an owner' }));
     // Only the unassigned, unresolved ticket is waiting for an owner.
@@ -131,7 +127,7 @@ describe('ticket management for support staff', () => {
       url: '/api/tickets/1/assign', method: 'PATCH', body: JSON.stringify({ assigned_to: 2 }),
     })));
 
-    // It leaves the queue and shows up in the assigned list.
+    // It leaves the queue; it stays in the full list, now assigned.
     await waitFor(() => expect(screen.getByRole('region', { name: 'Needs an owner' })).toHaveTextContent('Every open request has an owner.'));
     expect((await inTable()).getByText('Emma laptop')).toBeTruthy();
   });
@@ -143,14 +139,15 @@ describe('ticket management for support staff', () => {
     fireEvent.click(mainNav().getByRole('button', { name: /^All tickets/ }));
     fireEvent.click(await (await inTable()).findByText('Emma laptop'));
 
-    fireEvent.click(await screen.findByRole('button', { name: /Assign to me/ }));
+    const drawer = within(await screen.findByRole('dialog'));
+    fireEvent.click(await drawer.findByRole('button', { name: /Assign to me/ }));
     await waitFor(() => {
       expect(api.calls).toContainEqual(expect.objectContaining({
         url: '/api/tickets/1/assign', method: 'PATCH', body: JSON.stringify({ assigned_to: 2 }),
       }));
     });
-    expect(await screen.findByText('Assignment')).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('button', { name: /Assign to me/ })).toBeNull());
+    expect(await drawer.findByText('Assignment')).toBeTruthy();
+    await waitFor(() => expect(drawer.queryByRole('button', { name: /Assign to me/ })).toBeNull());
   });
 
   it('lets support route a ticket to another department', async () => {
@@ -160,9 +157,10 @@ describe('ticket management for support staff', () => {
     fireEvent.click(mainNav().getByRole('button', { name: /^All tickets/ }));
     fireEvent.click((await inTable()).getByText('Emma laptop'));
 
-    const move = await screen.findByRole('button', { name: 'Move to department' });
+    const drawer = within(await screen.findByRole('dialog'));
+    const move = await drawer.findByRole('button', { name: 'Move to department' });
     expect((move as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'Finance' } });
+    fireEvent.change(drawer.getByLabelText('Department'), { target: { value: 'Finance' } });
     fireEvent.click(move);
 
     await waitFor(() => {
@@ -171,7 +169,7 @@ describe('ticket management for support staff', () => {
       }));
     });
     expect(api.tickets[0].department).toBe('Finance');
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Move to department' }) as HTMLButtonElement).disabled).toBe(true));
+    await waitFor(() => expect((drawer.getByRole('button', { name: 'Move to department' }) as HTMLButtonElement).disabled).toBe(true));
   });
 
   it('lets support give a new ticket to another user from the New ticket form', async () => {
