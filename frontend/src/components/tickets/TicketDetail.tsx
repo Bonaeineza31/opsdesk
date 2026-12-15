@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Pencil, RotateCcw, Ticket as TicketIcon, Trash2, X } from 'lucide-react';
-import type { ApiUser, Ticket, TicketUpdate } from '../../models';
+import type { ApiUser, Assignee, Ticket, TicketUpdate } from '../../models';
 import { errorMessage, formatDate, formatTicketId } from '../../utils';
 import { PriorityBadge, StatusBadge } from '../common/Badges';
 import { ConfirmButton } from '../common/ConfirmButton';
@@ -15,8 +15,8 @@ interface TicketDetailProps {
   token: string;
   currentUser: ApiUser;
   /** People a ticket can be assigned to; only passed to staff who may assign. */
-  assignees?: ApiUser[];
-  onAssign?: (ticket: Ticket, assignee: ApiUser) => Promise<Ticket>;
+  assignees?: Assignee[];
+  onAssign?: (ticket: Ticket, assignee: Assignee) => Promise<Ticket>;
   departments: string[];
   /** Admin-only abilities. Support staff and employees get a read-only view. */
   /** Support staff and admins can resolve (and reopen) a request. */

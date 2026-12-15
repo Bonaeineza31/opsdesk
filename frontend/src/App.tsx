@@ -27,7 +27,7 @@ function App() {
   const { departments, error: departmentsError, addDepartment, editDepartment, removeDepartment, reload: reloadDepartments } = useDepartments(session?.token);
   const { notice, flash, clear: clearNotice } = useNotice();
   const canAssign = Boolean(session && can(session.user.role, 'ticket:assign'));
-  const assignees = useAssignees(session?.token, canAssign);
+  const { assignees, error: assigneesError, isLoading: isLoadingAssignees } = useAssignees(session?.token, Boolean(session));
 
   const { page: routePage, ticketId, navigate: setActivePage, openTicket, closeTicket, reset: resetPage } = usePageRouting(Boolean(session), !isBooting);
   const [query, setQuery] = useState('');
@@ -87,10 +87,16 @@ function App() {
   const page: PageId = canOpenPage(user.role, activePage) ? activePage : 'Overview';
   const pageTickets = seesEveryRequest
     ? filteredTickets
-    : filteredTickets.filter((ticket) => String(ticket.createdById) === String(user.id));
+    : filteredTickets.filter((ticket) => (
+      String(ticket.createdById) === String(user.id)
+      || String(ticket.assigneeId) === String(user.id)
+    ));
   const ticketCount = seesEveryRequest
     ? tickets.length
-    : tickets.filter((ticket) => String(ticket.createdById) === String(user.id)).length;
+    : tickets.filter((ticket) => (
+      String(ticket.createdById) === String(user.id)
+      || String(ticket.assigneeId) === String(user.id)
+    )).length;
 
   function navigate(next: PageId) {
     // These pages list departments, so re-read them in case an admin changed them.
@@ -292,7 +298,9 @@ function App() {
       {isCreateOpen && (
         <CreateTicketModal
           departments={departments}
-          assignees={canAssign ? assignees : undefined}
+          assignees={assignees}
+          assigneesError={assigneesError}
+          isLoadingAssignees={isLoadingAssignees}
           currentUserId={user.id}
           isSubmitting={isSubmittingTicket}
           onClose={() => setIsCreateOpen(false)}

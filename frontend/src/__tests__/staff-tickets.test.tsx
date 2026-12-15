@@ -33,7 +33,16 @@ function mockApi(role: Role) {
     if (input === '/api/auth/me') return json({ user });
     if (input === '/api/departments') return json({ departments: [{ id: 1, name: 'IT' }, { id: 2, name: 'Finance' }] });
     if (input === '/api/tickets') {
+      if (method === 'POST') {
+        const body = JSON.parse(String(init?.body));
+        const created = { ...base, id: 9, ...body, created_by: user.id, assigned_to: Number(body.assigned_to) || null };
+        tickets.unshift(created);
+        return json({ ticket: created }, 201);
+      }
       return json({ tickets: role === 'employee' ? tickets.filter((t) => t.created_by === 1) : tickets });
+    }
+    if (input === '/api/users/assignees') {
+      return json({ users: Object.values(users).map(({ id, name, role, department }) => ({ id, name, role, department })) });
     }
     if (input === '/api/users') return json({ users: Object.values(users) });
     if (input === '/api/tickets' && method === 'POST') {
@@ -180,7 +189,7 @@ describe('ticket management for support staff', () => {
 
     const dialog = await screen.findByRole('dialog');
     const assignTo = within(dialog).getByLabelText('Assign to') as HTMLSelectElement;
-    expect(Array.from(assignTo.options).map((o) => o.text)).toEqual(['Leave unassigned', 'Sam Support (me)', 'Ada Admin']);
+    expect(Array.from(assignTo.options).map((o) => o.text)).toEqual(['Leave unassigned', 'Emma Employee', 'Sam Support (me)', 'Ada Admin']);
     fireEvent.change(within(dialog).getByLabelText('Request title'), { target: { value: 'New monitor' } });
     fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'Needs one' } });
     fireEvent.change(assignTo, { target: { value: '3' } });
@@ -192,13 +201,28 @@ describe('ticket management for support staff', () => {
     });
   });
 
-  it('does not offer the assign field to employees', async () => {
-    mockApi('employee');
+  it('lets employees assign a new request to any user', async () => {
+    const api = mockApi('employee');
     render(<App />);
     await screen.findByText(/Good morning, Emma/);
     fireEvent.click(screen.getAllByRole('button', { name: /New ticket|Add ticket/ })[0]);
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByLabelText('Assign to')).toBeNull();
+    const assignTo = within(dialog).getByLabelText('Assign to') as HTMLSelectElement;
+    expect(Array.from(assignTo.options).map((option) => option.text)).toEqual([
+      'Leave unassigned',
+      'Emma Employee (me)',
+      'Sam Support',
+      'Ada Admin',
+    ]);
+    fireEvent.change(within(dialog).getByLabelText('Request title'), { target: { value: 'Shared monitor' } });
+    fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'Please arrange a monitor.' } });
+    fireEvent.change(assignTo, { target: { value: '2' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Submit request/ }));
+
+    await waitFor(() => {
+      const post = api.calls.find((call) => call.url === '/api/tickets' && call.method === 'POST');
+      expect(JSON.parse(post!.body!)).toMatchObject({ title: 'Shared monitor', assigned_to: '2' });
+    });
   });
 
   it('only deletes a ticket after the admin confirms', async () => {
@@ -266,7 +290,7 @@ describe('assigning from the admin edit form', () => {
 
     const dialog = within(await screen.findByRole('dialog'));
     const assignTo = (await dialog.findByLabelText('Assign to')) as HTMLSelectElement;
-    expect(Array.from(assignTo.options).map((o) => o.text)).toEqual(['Leave unassigned', 'Sam Support', 'Ada Admin']);
+    expect(Array.from(assignTo.options).map((o) => o.text)).toEqual(['Leave unassigned', 'Emma Employee', 'Sam Support', 'Ada Admin']);
     fireEvent.change(assignTo, { target: { value: '2' } });
     fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
 

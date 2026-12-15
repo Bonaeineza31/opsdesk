@@ -112,7 +112,7 @@ test("comments are validated and fail together with their activity entry", async
   }
 });
 
-test("support staff can assign a ticket to another user when creating it", async () => {
+test("all signed-in users can assign a ticket to another user when creating it", async () => {
   const ctx = await startTestApp();
   try {
     const employee = await loginAs(ctx.baseUrl, "employee");
@@ -128,9 +128,13 @@ test("support staff can assign a ticket to another user when creating it", async
     assert.equal(log[0].details.assignee_name, "OpsDesk Admin");
 
     assert.equal((await create(support.token, {})).json.ticket.assigned_to, null);
-    // Employees cannot assign, and the assignee must be staff.
-    assert.equal((await create(employee.token, { assigned_to: admin.user.id })).status, 403);
-    assert.equal((await create(support.token, { assigned_to: employee.user.id })).status, 400);
+    // Employees can assign requests too; the assignee must be an existing user.
+    const employeeAssigned = await create(employee.token, { assigned_to: admin.user.id });
+    assert.equal(employeeAssigned.status, 201);
+    assert.equal(employeeAssigned.json.ticket.assigned_to, admin.user.id);
+    const supportAssigned = await create(support.token, { assigned_to: employee.user.id });
+    assert.equal(supportAssigned.status, 201);
+    assert.equal(supportAssigned.json.ticket.assigned_to, employee.user.id);
     assert.equal((await create(support.token, { assigned_to: 9999 })).status, 400);
   } finally {
     await ctx.close();

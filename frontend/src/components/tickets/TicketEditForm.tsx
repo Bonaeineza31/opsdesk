@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Save } from 'lucide-react';
-import type { ApiUser, Priority, Ticket, TicketStatus, TicketUpdate } from '../../models';
+import type { Assignee, Priority, Ticket, TicketStatus, TicketUpdate } from '../../models';
 import { errorMessage } from '../../utils';
 
 interface TicketEditFormProps {
   ticket: Ticket;
   departments: string[];
   /** People the ticket can be assigned to; leave out to hide the field. */
-  assignees?: ApiUser[];
+  assignees?: Assignee[];
   onSave: (updates: TicketUpdate, assigneeId?: string) => Promise<void>;
   onCancel: () => void;
 }

@@ -1,5 +1,5 @@
 import { Inbox } from 'lucide-react';
-import type { ApiUser, Ticket, TicketUpdate } from '../../models';
+import type { ApiUser, Assignee, Ticket, TicketUpdate } from '../../models';
 import { formatTicketId } from '../../utils';
 import { PriorityBadge } from '../common/Badges';
 import { TicketAssign } from './TicketAssign';
@@ -8,9 +8,9 @@ interface UnassignedQueueProps {
   /** Open or in-progress tickets nobody owns yet. */
   tickets: Ticket[];
   currentUser: ApiUser;
-  assignees: ApiUser[];
+  assignees: Assignee[];
   departments: string[];
-  onAssign: (ticket: Ticket, assignee: ApiUser) => Promise<Ticket>;
+  onAssign: (ticket: Ticket, assignee: Assignee) => Promise<Ticket>;
   onUpdate: (ticket: Ticket, updates: TicketUpdate) => Promise<Ticket>;
   onView: (ticket: Ticket) => void;
 }

@@ -40,6 +40,9 @@ describe('dashboard tools', () => {
       if (input === '/api/tickets') {
         return new Response(JSON.stringify({ tickets: [ticket] }), { status: 200 });
       }
+      if (input === '/api/users/assignees') {
+        return new Response(JSON.stringify({ users: [{ id: 42, name: employee.name, role: employee.role, department: employee.department }] }), { status: 200 });
+      }
       return new Response(JSON.stringify({ error: 'Unexpected request' }), { status: 404 });
     }));
 
@@ -60,6 +63,9 @@ describe('dashboard tools', () => {
       }
       if (input === '/api/tickets') {
         return new Response(JSON.stringify({ tickets: [ticket] }), { status: 200 });
+      }
+      if (input === '/api/users/assignees') {
+        return new Response(JSON.stringify({ users: [{ id: 42, name: employee.name, role: employee.role, department: employee.department }] }), { status: 200 });
       }
       if (input === '/api/departments') {
         return new Response(JSON.stringify({ departments: [{ id: 1, name: 'Operations' }, { id: 2, name: 'Finance' }] }), { status: 200 });
@@ -94,5 +100,26 @@ describe('dashboard tools', () => {
       );
     });
     expect(screen.getAllByText('Updated Employee')).toHaveLength(2);
+  });
+
+  it('shows an in-app notification for a ticket assigned to the employee', async () => {
+    window.localStorage.setItem('opsdesk_token', 'test-token');
+    const assignedTicket = { ...ticket, id: 9, created_by: 7, assigned_to: employee.id };
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (input: string) => {
+      if (input === '/api/auth/me') {
+        return new Response(JSON.stringify({ user: employee }), { status: 200 });
+      }
+      if (input === '/api/tickets') {
+        return new Response(JSON.stringify({ tickets: [assignedTicket] }), { status: 200 });
+      }
+      if (input === '/api/users/assignees') {
+        return new Response(JSON.stringify({ users: [{ id: employee.id, name: employee.name, role: employee.role, department: employee.department }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: 'Unexpected request' }), { status: 404 });
+    }));
+
+    render(<App />);
+    await screen.findByText(/Good morning, Test/);
+    expect(await screen.findByText(/Assigned to you · OPS-0009/)).toBeTruthy();
   });
 });

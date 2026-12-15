@@ -10,6 +10,7 @@ function signedInApi() {
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (input === '/api/auth/me') return json({ user: employee });
     if (input === '/api/tickets') return json({ tickets: [] });
+    if (input === '/api/users/assignees') return json({ users: [{ id: employee.id, name: employee.name, role: employee.role, department: employee.department }] });
     if (input === '/api/departments') return json({ departments: [{ id: 1, name: 'IT' }] });
     return json({ error: 'Unexpected request' }, 404);
   }));

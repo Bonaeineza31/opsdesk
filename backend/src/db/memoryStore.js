@@ -152,13 +152,17 @@ function createMemoryStore() {
       return { ...ticket };
     },
 
-    async listTickets({ status, priority, department, createdBy } = {}) {
+    async listTickets({ status, priority, department, createdBy, visibleTo } = {}) {
       return tickets
         .filter((t) => {
           if (status && t.status !== status) return false;
           if (priority && t.priority !== priority) return false;
           if (department && t.department !== department) return false;
           if (createdBy !== undefined && createdBy !== null && t.created_by !== createdBy) {
+            return false;
+          }
+          if (visibleTo !== undefined && visibleTo !== null
+            && t.created_by !== visibleTo && t.assigned_to !== visibleTo) {
             return false;
           }
           return true;
@@ -284,7 +288,7 @@ function createMemoryStore() {
       return { id: entry.id };
     },
 
-    async listActivity({ ticketId, type, createdBy, limit = 50 } = {}) {
+    async listActivity({ ticketId, type, createdBy, visibleTo, limit = 50 } = {}) {
       return activity
         .filter((a) => {
           const ticket = tickets.find((t) => t.id === a.ticket_id);
@@ -292,6 +296,10 @@ function createMemoryStore() {
           if (ticketId && a.ticket_id !== ticketId) return false;
           if (type && a.type !== type) return false;
           if (createdBy !== undefined && createdBy !== null && ticket.created_by !== createdBy) {
+            return false;
+          }
+          if (visibleTo !== undefined && visibleTo !== null
+            && ticket.created_by !== visibleTo && ticket.assigned_to !== visibleTo) {
             return false;
           }
           return true;
@@ -325,6 +333,7 @@ function createMemoryStore() {
         ticket_id: entry.ticket_id,
         ticket_title: ticket.title,
         ticket_created_by: ticket.created_by,
+        ticket_assigned_to: ticket.assigned_to,
         actor_id: entry.actor_id,
         actor_name: actor ? actor.name : null,
         type: entry.type,

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { UserCheck } from 'lucide-react';
-import type { ApiUser, Ticket, TicketUpdate } from '../../models';
+import type { ApiUser, Assignee, Ticket, TicketUpdate } from '../../models';
 import { errorMessage } from '../../utils';
 
 interface TicketAssignProps {
   ticket: Ticket;
   currentUser: ApiUser;
-  assignees: ApiUser[];
-  onAssign: (ticket: Ticket, assignee: ApiUser) => Promise<Ticket>;
+  assignees: Assignee[];
+  onAssign: (ticket: Ticket, assignee: Assignee) => Promise<Ticket>;
   onAssigned: (ticket: Ticket) => void;
   /** Departments a ticket can be routed to. */
   departments: string[];
@@ -41,9 +41,9 @@ export function TicketAssign({ ticket, currentUser, assignees, onAssign, onAssig
   const [error, setError] = useState('');
 
   const selected = choice || String(ticket.assigneeId ?? '');
-  const options = assignees.some((user) => String(user.id) === String(currentUser.id)) ? assignees : [currentUser, ...assignees];
+  const options: Assignee[] = assignees.some((user) => String(user.id) === String(currentUser.id)) ? assignees : [currentUser, ...assignees];
 
-  async function assignTo(assignee: ApiUser | undefined) {
+  async function assignTo(assignee: Assignee | undefined) {
     if (!assignee) return;
     setError('');
     setIsSaving(true);

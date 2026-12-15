@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { TicketList } from '../components/tickets/TicketList';
 import { UnassignedQueue } from '../components/tickets/UnassignedQueue';
-import type { ApiUser, StatusFilter, Ticket, TicketUpdate } from '../models';
+import type { ApiUser, Assignee, StatusFilter, Ticket, TicketUpdate } from '../models';
 import { can } from '../policies/permissions';
 
 export type TicketsView = 'own' | 'all';
@@ -23,9 +23,9 @@ interface TicketsManagePageProps {
   /** Staff tools shown above the 'All tickets' list: requests that still need an owner. */
   queue?: {
     tickets: Ticket[];
-    assignees: ApiUser[];
+    assignees: Assignee[];
     departments: string[];
-    onAssign: (ticket: Ticket, assignee: ApiUser) => Promise<Ticket>;
+    onAssign: (ticket: Ticket, assignee: Assignee) => Promise<Ticket>;
     onUpdate: (ticket: Ticket, updates: TicketUpdate) => Promise<Ticket>;
   };
 }

@@ -14,6 +14,13 @@ interface TopbarProps {
 }
 
 export function Topbar({ user, pageTitle, tickets, query, onQueryChange, onOpenMenu, onSelectTicket, onSignOut }: TopbarProps) {
+  const notifications = tickets
+    .filter((ticket) => (
+      String(ticket.createdById) === String(user.id)
+      || String(ticket.assigneeId) === String(user.id)
+    ))
+    .slice(0, 4);
+
   return (
     <header className="topbar">
       <button className="icon-button mobile-menu" aria-label="Open menu" onClick={onOpenMenu}><Menu size={21} /></button>
@@ -27,19 +34,19 @@ export function Topbar({ user, pageTitle, tickets, query, onQueryChange, onOpenM
 
         <div className="hover-menu">
           <button className="icon-button notification-button" aria-label="Notifications" aria-haspopup="true">
-            <Bell size={19} />{tickets.length > 0 && <i />}
+            <Bell size={19} />{notifications.length > 0 && <i />}
           </button>
           <div className="hover-card notifications-card" role="menu">
             <strong className="hover-card-title">Notifications</strong>
-            {tickets.length === 0 ? (
+            {notifications.length === 0 ? (
               <p className="hover-card-empty">You’re all caught up.</p>
             ) : (
               <ul>
-                {tickets.slice(0, 4).map((ticket) => (
+                {notifications.map((ticket) => (
                   <li key={ticket.id}>
                     <div className="notification-item" role="menuitem" tabIndex={0} onClick={() => onSelectTicket(ticket)} onKeyDown={(event) => { if (event.key === 'Enter') onSelectTicket(ticket); }}>
                       <span>{ticket.title}</span>
-                      <small>{ticket.id} · {ticket.status.replace('_', ' ')} · {formatDate(ticket.createdAt)}</small>
+                      <small>{String(ticket.assigneeId) === String(user.id) && String(ticket.createdById) !== String(user.id) ? 'Assigned to you' : 'Your request'} · {ticket.id} · {ticket.status.replace('_', ' ')} · {formatDate(ticket.createdAt)}</small>
                     </div>
                   </li>
                 ))}

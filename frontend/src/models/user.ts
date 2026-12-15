@@ -9,6 +9,8 @@ export interface ApiUser {
   created_at?: string;
 }
 
+export type Assignee = Pick<ApiUser, 'id' | 'name' | 'role' | 'department'>;
+
 export interface UserInput {
   name: string;
   email: string;

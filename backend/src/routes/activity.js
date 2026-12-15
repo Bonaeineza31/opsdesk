@@ -25,16 +25,18 @@ function createActivityRouter({ store, authenticate, requireRole }) {
 
   // Hide the ownership helper field from API responses.
   function present(entry) {
-    const { ticket_created_by: _owner, ...rest } = entry;
+    const { ticket_created_by: _owner, ticket_assigned_to: _assignee, ...rest } = entry;
     return rest;
   }
 
-  // Employees can only see activity on tickets they created.
+  // Employees can see activity on tickets they created or are assigned to.
   function canView(user, entry) {
-    return user.role !== "employee" || entry.ticket_created_by === user.id;
+    return user.role !== "employee"
+      || entry.ticket_created_by === user.id
+      || entry.ticket_assigned_to === user.id;
   }
 
-  // READ (list): staff/admin see everything, employees only their own tickets.
+  // READ (list): staff/admin see everything, employees only tickets they created or are assigned to.
   router.get("/", async (req, res, next) => {
     try {
       const { type, ticket_id: ticketIdParam } = req.query;
@@ -63,9 +65,7 @@ function createActivityRouter({ store, authenticate, requireRole }) {
       }
       filters.limit = limit;
 
-      if (req.user.role === "employee") {
-        filters.createdBy = req.user.id;
-      }
+      if (req.user.role === "employee") filters.visibleTo = req.user.id;
 
       const activity = await store.listActivity(filters);
       return res.status(200).json({ activity });

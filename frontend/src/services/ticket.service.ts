@@ -1,8 +1,8 @@
-import type { ActivityEntry, ApiTicket, ApiUser, Ticket, TicketComment, TicketInput, TicketUpdate } from '../models';
+import type { ActivityEntry, ApiTicket, ApiUser, Assignee, Ticket, TicketComment, TicketInput, TicketUpdate } from '../models';
 import { formatTicketId } from '../utils/format';
 import { request } from './http';
 
-export function mapApiTicket(ticket: ApiTicket, currentUser: ApiUser, users: ApiUser[] = []): Ticket {
+export function mapApiTicket(ticket: ApiTicket, currentUser: Pick<ApiUser, 'id' | 'name'>, users: Assignee[] = []): Ticket {
   const userById = new Map(users.map((user) => [String(user.id), user.name]));
   const createdBy =
     userById.get(String(ticket.created_by)) ??
@@ -28,18 +28,18 @@ export function mapApiTicket(ticket: ApiTicket, currentUser: ApiUser, users: Api
   };
 }
 
-/** Employees get their own tickets; support staff and admins get every request. */
+/** Employees get tickets they created or are assigned; staff see every request. */
 export async function getTickets(token: string, user: ApiUser): Promise<Ticket[]> {
   const [ticketResult, users] = await Promise.all([
     request<{ tickets: ApiTicket[] }>('/api/tickets', { token }),
     user.role === 'employee'
-      ? Promise.resolve([])
+      ? getAssignees(token)
       : request<{ users: ApiUser[] }>('/api/users', { token }).then((result) => result.users),
   ]);
   return ticketResult.tickets.map((ticket) => mapApiTicket(ticket, user, users));
 }
 
-export async function createTicket(token: string, user: ApiUser, input: TicketInput, people: ApiUser[] = []): Promise<Ticket> {
+export async function createTicket(token: string, user: ApiUser, input: TicketInput, people: Assignee[] = []): Promise<Ticket> {
   const result = await request<{ ticket: ApiTicket }>('/api/tickets', {
     token,
     method: 'POST',
@@ -70,14 +70,14 @@ export async function deleteTicket(token: string, ticket: Ticket): Promise<void>
   await request<{ message: string }>(`/api/tickets/${ticket.recordId}`, { token, method: 'DELETE' });
 }
 
-/** Support staff and admins: the people a ticket can be assigned to. */
-export async function getAssignees(token: string): Promise<ApiUser[]> {
-  const result = await request<{ users: ApiUser[] }>('/api/users', { token });
-  return result.users.filter((user) => user.role === 'support_staff' || user.role === 'admin');
+/** Minimal assignee profiles, available to all authenticated users. */
+export async function getAssignees(token: string): Promise<Assignee[]> {
+  const result = await request<{ users: Assignee[] }>('/api/users/assignees', { token });
+  return result.users;
 }
 
-/** Support staff and admins. */
-export async function assignTicket(token: string, current: Ticket, assignee: ApiUser): Promise<Ticket> {
+/** Support staff and admins may reassign a ticket to any user. */
+export async function assignTicket(token: string, current: Ticket, assignee: Assignee): Promise<Ticket> {
   const result = await request<{ ticket: ApiTicket }>(`/api/tickets/${current.recordId}/assign`, {
     token,
     method: 'PATCH',
