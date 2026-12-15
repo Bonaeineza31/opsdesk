@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createDepartment, deleteDepartment, listDepartments } from '../services';
+import { createDepartment, deleteDepartment, listDepartments, renameDepartment } from '../services';
 import { errorMessage } from '../utils';
 
 /**
@@ -30,9 +30,25 @@ export function useDepartments(token?: string) {
 
   useEffect(() => { void reload(); }, [reload]);
 
+  // Pick up departments added or renamed elsewhere when the user returns to this tab.
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') void reload(); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [reload]);
+
   const addDepartment = useCallback(async (token: string, name: string) => {
     latestRequest.current += 1;
     setDepartments(await createDepartment(token, name));
+  }, []);
+
+  const editDepartment = useCallback(async (token: string, name: string, newName: string) => {
+    latestRequest.current += 1;
+    setDepartments(await renameDepartment(token, name, newName));
   }, []);
 
   const removeDepartment = useCallback(async (token: string, name: string) => {
@@ -40,5 +56,5 @@ export function useDepartments(token?: string) {
     setDepartments(await deleteDepartment(token, name));
   }, []);
 
-  return { departments, isLoading, error, reload, addDepartment, removeDepartment };
+  return { departments, isLoading, error, reload, addDepartment, editDepartment, removeDepartment };
 }
