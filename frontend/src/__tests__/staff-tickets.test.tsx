@@ -254,3 +254,25 @@ describe('ticket management for support staff', () => {
     expect((await screen.findAllByText('In progress')).length).toBeGreaterThan(0);
   });
 });
+
+describe('assigning from the admin edit form', () => {
+  it('saves the ticket and assigns it to the chosen user', async () => {
+    const api = mockApi('admin');
+    render(<App />);
+    await screen.findByText(/Good morning, Ada/);
+    fireEvent.click(mainNav().getByRole('button', { name: /^All tickets/ }));
+    await (await inTable()).findByText('Emma laptop');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Emma laptop' }));
+
+    const dialog = within(await screen.findByRole('dialog'));
+    const assignTo = (await dialog.findByLabelText('Assign to')) as HTMLSelectElement;
+    expect(Array.from(assignTo.options).map((o) => o.text)).toEqual(['Leave unassigned', 'Sam Support', 'Ada Admin']);
+    fireEvent.change(assignTo, { target: { value: '2' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(api.calls).toContainEqual(expect.objectContaining({
+      url: '/api/tickets/1/assign', method: 'PATCH', body: JSON.stringify({ assigned_to: 2 }),
+    })));
+    expect(api.calls.some((c) => c.url === '/api/tickets/1' && c.method === 'PATCH')).toBe(true);
+  });
+});

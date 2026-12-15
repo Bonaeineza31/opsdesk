@@ -40,8 +40,14 @@ export function TicketDetail({ ticket, token, currentUser, assignees = [], onAss
   // Show changes made elsewhere (e.g. support updated the ticket) while the drawer is open.
   useEffect(() => { setCurrent(ticket); }, [ticket]);
 
-  async function save(updates: TicketUpdate) {
-    setCurrent(await onUpdate(current, updates));
+  async function save(updates: TicketUpdate, assigneeId?: string) {
+    const updated = await onUpdate(current, updates);
+    setCurrent(updated);
+    // The assignee is its own API call; only make it when the person actually changed.
+    const person = assigneeId ? assignees.find((item) => String(item.id) === assigneeId) : undefined;
+    if (person && onAssign && String(updated.assigneeId) !== assigneeId) {
+      setCurrent(await onAssign(updated, person));
+    }
     setIsEditing(false);
   }
 
@@ -78,7 +84,7 @@ export function TicketDetail({ ticket, token, currentUser, assignees = [], onAss
         {isEditing ? (
           <>
             <h2 id="detail-title">Edit request</h2>
-            <TicketEditForm ticket={current} departments={departments} onSave={save} onCancel={() => setIsEditing(false)} />
+            <TicketEditForm ticket={current} departments={departments} assignees={onAssign ? assignees : undefined} onSave={save} onCancel={() => setIsEditing(false)} />
           </>
         ) : (
           <>
