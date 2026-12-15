@@ -1,10 +1,16 @@
 const express = require("express");
 const jwt = require("jsonwebtoken");
 const { hashPassword, verifyPassword, sanitizeUser } = require("../utils/password");
+const { createLoginLimiter } = require("../middleware/loginRateLimit");
 const { isNonEmptyString, isValidEmail, normalizeEmail } = require("../utils/validation");
 
 function createAuthRouter({ store, config, authenticate }) {
   const router = express.Router();
+  const loginLimiter = createLoginLimiter({
+    maxAttempts: config.loginMaxAttempts || 5,
+    windowMs: (config.loginBlockMinutes || 15) * 60 * 1000,
+    blockMs: (config.loginBlockMinutes || 15) * 60 * 1000,
+  });
 
   router.post("/register", async (req, res, next) => {
     try {
@@ -51,21 +57,39 @@ function createAuthRouter({ store, config, authenticate }) {
   router.post("/login", async (req, res, next) => {
     try {
       const { email, password } = req.body || {};
+      const ip = req.ip || "unknown";
+      const attemptKey = typeof email === "string" ? normalizeEmail(email) : "";
+
+      // Blocked callers are refused before any password check, even if the password is right.
+      const retryAfter = loginLimiter.retryAfterSeconds(ip, attemptKey);
+      if (retryAfter > 0) {
+        res.set("Retry-After", String(retryAfter));
+        return res.status(429).json({
+          error: `Too many failed login attempts. Try again in ${Math.ceil(retryAfter / 60)} minute(s).`,
+          retry_after_seconds: retryAfter,
+        });
+      }
+
+      const reject = () => {
+        loginLimiter.recordFailure(ip, attemptKey);
+        return res.status(401).json({ error: "Invalid email or password" });
+      };
 
       if (!isValidEmail(email) || typeof password !== "string" || password.length === 0) {
-        return res.status(401).json({ error: "Invalid email or password" });
+        return reject();
       }
 
       const normalizedEmail = normalizeEmail(email);
       const userRecord = await store.findUserByEmail(normalizedEmail);
       if (!userRecord) {
-        return res.status(401).json({ error: "Invalid email or password" });
+        return reject();
       }
 
       const passwordMatches = await verifyPassword(password, userRecord.password_hash);
       if (!passwordMatches) {
-        return res.status(401).json({ error: "Invalid email or password" });
+        return reject();
       }
+      loginLimiter.recordSuccess(normalizedEmail);
 
       const user = sanitizeUser(userRecord);
       const token = jwt.sign(

@@ -79,6 +79,15 @@ function createPostgresStore(pool) {
         console.log("[db] PostgreSQL tables (users, tickets) already exist.");
       }
 
+      // Databases created from an older schema.sql lack these department columns.
+      await pool.query("ALTER TABLE departments ADD COLUMN IF NOT EXISTS description TEXT");
+      await pool.query(
+        "ALTER TABLE departments ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()"
+      );
+      await pool.query(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_departments_name_lower ON departments(LOWER(name))"
+      );
+
       // Comments were added after the first release, so create the table on older databases.
       await pool.query(`
         CREATE TABLE IF NOT EXISTS ticket_comments (
