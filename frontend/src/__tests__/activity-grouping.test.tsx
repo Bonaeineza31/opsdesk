@@ -43,3 +43,20 @@ describe('activity grouping', () => {
     expect(screen.getByText('3', { selector: '.count-pill' })).toBeTruthy();
   });
 });
+
+describe('deleting activity', () => {
+  it('calls DELETE /api/activity/:id for admins and explains an outdated API', async () => {
+    const { deleteActivity } = await import('../services');
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Activity deleted' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Route not found' }), { status: 404 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await deleteActivity('admin-token', 5);
+    expect(fetchMock).toHaveBeenCalledWith('/api/activity/5', expect.objectContaining({
+      method: 'DELETE',
+      headers: expect.objectContaining({ Authorization: 'Bearer admin-token' }),
+    }));
+    await expect(deleteActivity('admin-token', 6)).rejects.toThrow(/Redeploy the backend/);
+  });
+});
