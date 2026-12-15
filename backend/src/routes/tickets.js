@@ -29,20 +29,25 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         });
       }
 
-      const ticket = await store.createTicket({
-        title: title.trim(),
-        description: description.trim(),
-        department: departmentCheck.department.name,
-        priority,
-        createdBy: req.user.id,
-      });
-
-      await store.createActivity({
-        ticketId: ticket.id,
-        actorId: req.user.id,
-        type: "ticket_created",
-        details: { title: ticket.title, department: ticket.department, priority: ticket.priority },
-      });
+      const ticket = await store.createTicketWithActivity(
+        {
+          title: title.trim(),
+          description: description.trim(),
+          department: departmentCheck.department.name,
+          priority,
+          createdBy: req.user.id,
+        },
+        (created) => ({
+          ticketId: created.id,
+          actorId: req.user.id,
+          type: "ticket_created",
+          details: {
+            title: created.title,
+            department: created.department,
+            priority: created.priority,
+          },
+        })
+      );
 
       return res.status(201).json({ ticket });
     } catch (err) {
@@ -182,14 +187,20 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         }
       }
 
-      const ticket = await store.updateTicket(ticketId, updates);
-      if (Object.keys(changes).length > 0) {
-        await store.createActivity({
-          ticketId,
-          actorId: req.user.id,
-          type: changes.status ? "status_changed" : "ticket_updated",
-          details: { changes },
-        });
+      const hasChanges = Object.keys(changes).length > 0;
+      const ticket = await store.updateTicketWithActivity(
+        ticketId,
+        updates,
+        hasChanges
+          ? {
+              actorId: req.user.id,
+              type: changes.status ? "status_changed" : "ticket_updated",
+              details: { changes },
+            }
+          : null
+      );
+      if (!ticket) {
+        return res.status(404).json({ error: "Ticket not found" });
       }
       return res.status(200).json({ ticket });
     } catch (err) {
@@ -221,9 +232,7 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         });
       }
 
-      const ticket = await store.assignTicket(ticketId, assigneeId);
-      await store.createActivity({
-        ticketId,
+      const ticket = await store.assignTicketWithActivity(ticketId, assigneeId, {
         actorId: req.user.id,
         type: "ticket_assigned",
         details: {
@@ -232,6 +241,9 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
           assignee_name: assignee.name,
         },
       });
+      if (!ticket) {
+        return res.status(404).json({ error: "Ticket not found" });
+      }
       return res.status(200).json({ ticket });
     } catch (err) {
       return next(err);

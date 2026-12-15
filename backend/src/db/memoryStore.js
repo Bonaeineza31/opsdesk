@@ -144,6 +144,47 @@ function createMemoryStore() {
       return { ...ticket };
     },
 
+    // Ticket write + activity entry succeed or fail together; the ticket is restored on failure.
+    async createTicketWithActivity(data, buildActivity) {
+      const ticket = await this.createTicket(data);
+      try {
+        await this.createActivity(buildActivity(ticket));
+      } catch (err) {
+        const index = tickets.findIndex((t) => t.id === ticket.id);
+        if (index !== -1) tickets.splice(index, 1);
+        throw err;
+      }
+      return ticket;
+    },
+
+    async updateTicketWithActivity(id, updates, activityEntry) {
+      const before = tickets.find((t) => t.id === id);
+      if (!before) return null;
+      const snapshot = { ...before };
+      const ticket = await this.updateTicket(id, updates);
+      try {
+        if (activityEntry) await this.createActivity({ ticketId: id, ...activityEntry });
+      } catch (err) {
+        Object.assign(before, snapshot);
+        throw err;
+      }
+      return ticket;
+    },
+
+    async assignTicketWithActivity(id, assignedTo, activityEntry) {
+      const before = tickets.find((t) => t.id === id);
+      if (!before) return null;
+      const snapshot = { ...before };
+      const ticket = await this.assignTicket(id, assignedTo);
+      try {
+        await this.createActivity({ ticketId: id, ...activityEntry });
+      } catch (err) {
+        Object.assign(before, snapshot);
+        throw err;
+      }
+      return ticket;
+    },
+
     async deleteTicket(id) {
       const index = tickets.findIndex((t) => t.id === id);
       if (index === -1) return false;
