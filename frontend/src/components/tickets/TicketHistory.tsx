@@ -4,7 +4,7 @@ import { getTicketHistory } from '../../services';
 import { ACTIVITY_LABELS, describeActivity, formatDateTime } from '../../utils';
 
 /** What has happened to a ticket, newest first. Employees see this for their own tickets. */
-export function TicketHistory({ token, ticket }: { token: string; ticket: Ticket }) {
+export function TicketHistory({ token, ticket, refreshKey = 0 }: { token: string; ticket: Ticket; refreshKey?: number }) {
   const [entries, setEntries] = useState<ActivityEntry[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -16,7 +16,7 @@ export function TicketHistory({ token, ticket }: { token: string; ticket: Ticket
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
     // Reload whenever the ticket changes (status, assignee, edits).
-  }, [token, ticket.recordId, ticket.updatedAt, ticket.status, ticket.assigneeId]);
+  }, [token, ticket.recordId, ticket.updatedAt, ticket.status, ticket.assigneeId, refreshKey]);
 
   return (
     <div className="detail-history">

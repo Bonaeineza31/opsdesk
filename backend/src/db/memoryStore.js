@@ -7,6 +7,8 @@ function createMemoryStore() {
   const users = [];
   const tickets = [];
   const activity = [];
+  const comments = [];
+  let nextCommentId = 1;
   const departments = [];
   let nextDepartmentId = 1;
   let nextActivityId = 1;
@@ -16,6 +18,15 @@ function createMemoryStore() {
       ...department,
       ticket_count: tickets.filter((t) => t.department === department.name).length,
       user_count: users.filter((u) => u.department === department.name).length,
+    };
+  }
+
+  function presentComment(comment) {
+    const author = users.find((u) => u.id === comment.author_id);
+    return {
+      ...comment,
+      author_name: author ? author.name : null,
+      author_role: author ? author.role : null,
     };
   }
 
@@ -96,6 +107,10 @@ function createMemoryStore() {
       for (let i = tickets.length - 1; i >= 0; i -= 1) {
         if (tickets[i].created_by === id) tickets.splice(i, 1);
         else if (tickets[i].assigned_to === id) tickets[i].assigned_to = null;
+      }
+      for (let i = comments.length - 1; i >= 0; i -= 1) {
+        if (!tickets.some((t) => t.id === comments[i].ticket_id)) comments.splice(i, 1);
+        else if (comments[i].author_id === id) comments[i].author_id = null;
       }
       return true;
     },
@@ -227,7 +242,33 @@ function createMemoryStore() {
       for (let i = activity.length - 1; i >= 0; i -= 1) {
         if (activity[i].ticket_id === id) activity.splice(i, 1);
       }
+      for (let i = comments.length - 1; i >= 0; i -= 1) {
+        if (comments[i].ticket_id === id) comments.splice(i, 1);
+      }
       return true;
+    },
+
+    async listComments(ticketId) {
+      return comments.filter((c) => c.ticket_id === ticketId).map((c) => presentComment(c));
+    },
+
+    async createCommentWithActivity({ ticketId, authorId, body }, buildActivity) {
+      const comment = {
+        id: nextCommentId++,
+        ticket_id: ticketId,
+        author_id: authorId,
+        body,
+        created_at: new Date().toISOString(),
+      };
+      comments.push(comment);
+      const presented = presentComment(comment);
+      try {
+        await this.createActivity(buildActivity(presented));
+      } catch (err) {
+        comments.splice(comments.indexOf(comment), 1);
+        throw err;
+      }
+      return presented;
     },
 
     async createActivity({ ticketId, actorId, type, details }) {

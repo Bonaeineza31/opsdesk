@@ -19,6 +19,12 @@ async function insertActivity(db, { ticketId, actorId, type, details }) {
   return rows[0];
 }
 
+const COMMENT_SELECT = `
+  SELECT c.id, c.ticket_id, c.author_id, u.name AS author_name, u.role AS author_role,
+         c.body, c.created_at
+  FROM ticket_comments c
+  LEFT JOIN users u ON u.id = c.author_id`;
+
 const TICKET_COLUMNS =
   "id, title, description, department, priority, status, created_by, assigned_to, created_at, updated_at";
 
@@ -72,6 +78,19 @@ function createPostgresStore(pool) {
       } else {
         console.log("[db] PostgreSQL tables (users, tickets) already exist.");
       }
+
+      // Comments were added after the first release, so create the table on older databases.
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS ticket_comments (
+          id SERIAL PRIMARY KEY,
+          ticket_id INTEGER NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+          author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+          body TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )`);
+      await pool.query(
+        "CREATE INDEX IF NOT EXISTS idx_comments_ticket_id ON ticket_comments(ticket_id, created_at)"
+      );
 
       // Departments are admin-managed, so they live in a table instead of a fixed CHECK list.
 
@@ -312,6 +331,27 @@ function createPostgresStore(pool) {
         );
         if (!rows[0]) return null;
         await insertActivity(client, { ticketId: id, ...activity });
+        return rows[0];
+      });
+    },
+
+    async listComments(ticketId) {
+      const { rows } = await pool.query(
+        `${COMMENT_SELECT} WHERE c.ticket_id = $1 ORDER BY c.created_at ASC, c.id ASC`,
+        [ticketId]
+      );
+      return rows;
+    },
+
+    // The comment and its activity entry are stored together or not at all.
+    async createCommentWithActivity({ ticketId, authorId, body }, buildActivity) {
+      return inTransaction(async (client) => {
+        const inserted = await client.query(
+          "INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, $3) RETURNING id",
+          [ticketId, authorId, body]
+        );
+        const { rows } = await client.query(`${COMMENT_SELECT} WHERE c.id = $1`, [inserted.rows[0].id]);
+        await insertActivity(client, buildActivity(rows[0]));
         return rows[0];
       });
     },

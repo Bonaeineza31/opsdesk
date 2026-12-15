@@ -1,4 +1,4 @@
-import type { ActivityEntry, ApiTicket, ApiUser, Ticket, TicketInput, TicketUpdate } from '../models';
+import type { ActivityEntry, ApiTicket, ApiUser, Ticket, TicketComment, TicketInput, TicketUpdate } from '../models';
 import { formatTicketId } from '../utils/format';
 import { request } from './http';
 
@@ -91,4 +91,18 @@ export async function assignTicket(token: string, current: Ticket, assignee: Api
 export async function getTicketHistory(token: string, ticket: Ticket): Promise<ActivityEntry[]> {
   const result = await request<{ activity: ActivityEntry[] }>(`/api/tickets/${ticket.recordId}/activity`, { token });
   return result.activity;
+}
+
+export async function listComments(token: string, ticket: Ticket): Promise<TicketComment[]> {
+  const result = await request<{ comments: TicketComment[] }>(`/api/tickets/${ticket.recordId}/comments`, { token });
+  return result.comments;
+}
+
+export async function addComment(token: string, ticket: Ticket, body: string): Promise<TicketComment> {
+  const result = await request<{ comment: TicketComment }>(`/api/tickets/${ticket.recordId}/comments`, {
+    token,
+    method: 'POST',
+    body: { body },
+  });
+  return result.comment;
 }

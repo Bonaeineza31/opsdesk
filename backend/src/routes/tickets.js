@@ -1,5 +1,5 @@
 const express = require("express");
-const { PRIORITIES, STATUSES } = require("../config/constants");
+const { MAX_COMMENT_LENGTH, PRIORITIES, STATUSES } = require("../config/constants");
 const { validateDepartment } = require("../utils/departments");
 const { parseLimit } = require("../utils/validation");
 const { isNonEmptyString, parsePositiveInt } = require("../utils/validation");
@@ -120,6 +120,67 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
 
       const activity = await store.listActivity({ ticketId, limit });
       return res.status(200).json({ activity });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Loads the ticket and checks the caller may see it. Sends the error response and returns
+  // null when they may not (employees only reach their own tickets).
+  async function loadAccessibleTicket(req, res) {
+    const ticketId = parsePositiveInt(req.params.id);
+    const ticket = ticketId ? await store.findTicketById(ticketId) : null;
+    if (!ticket) {
+      res.status(404).json({ error: "Ticket not found" });
+      return null;
+    }
+    if (req.user.role === "employee" && ticket.created_by !== req.user.id) {
+      res.status(403).json({ error: "Forbidden: you can only access your own tickets" });
+      return null;
+    }
+    return ticket;
+  }
+
+  router.get("/:id/comments", async (req, res, next) => {
+    try {
+      const ticket = await loadAccessibleTicket(req, res);
+      if (!ticket) return undefined;
+      const comments = await store.listComments(ticket.id);
+      return res.status(200).json({ comments });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.post("/:id/comments", async (req, res, next) => {
+    try {
+      const ticket = await loadAccessibleTicket(req, res);
+      if (!ticket) return undefined;
+
+      const { body } = req.body || {};
+      if (!isNonEmptyString(body)) {
+        return res.status(400).json({ error: "Comment text is required" });
+      }
+      const text = body.trim();
+      if (text.length > MAX_COMMENT_LENGTH) {
+        return res
+          .status(400)
+          .json({ error: `Comment must be ${MAX_COMMENT_LENGTH} characters or fewer` });
+      }
+
+      const comment = await store.createCommentWithActivity(
+        { ticketId: ticket.id, authorId: req.user.id, body: text },
+        (created) => ({
+          ticketId: ticket.id,
+          actorId: req.user.id,
+          type: "comment_added",
+          details: {
+            comment_id: created.id,
+            excerpt: text.length > 140 ? `${text.slice(0, 137)}...` : text,
+          },
+        })
+      );
+      return res.status(201).json({ comment });
     } catch (err) {
       return next(err);
     }

@@ -7,6 +7,7 @@ export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   status_changed: 'Status changed',
   ticket_assigned: 'Ticket assigned',
   note: 'Note',
+  comment_added: 'Comment added',
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -25,6 +26,8 @@ export function describeActivity(entry: ActivityEntry): string {
   switch (entry.type) {
     case 'note':
       return typeof details.message === 'string' ? details.message : '';
+    case 'comment_added':
+      return typeof details.excerpt === 'string' ? details.excerpt : 'New comment';
     case 'ticket_assigned':
       return typeof details.assignee_name === 'string' ? `Assigned to ${details.assignee_name}` : 'Assigned';
     case 'ticket_updated':

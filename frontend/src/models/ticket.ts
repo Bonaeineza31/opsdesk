@@ -33,6 +33,17 @@ export interface ApiTicket {
   updated_at?: string;
 }
 
+/** One comment on a ticket, as the API returns it. */
+export interface TicketComment {
+  id: number | string;
+  ticket_id: number | string;
+  author_id: number | string | null;
+  author_name: string | null;
+  author_role: 'employee' | 'support_staff' | 'admin' | null;
+  body: string;
+  created_at: string;
+}
+
 export interface TicketInput {
   title: string;
   description: string;

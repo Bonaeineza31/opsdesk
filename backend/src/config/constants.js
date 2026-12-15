@@ -11,7 +11,9 @@ const PRIORITIES = ["low", "medium", "high", "critical"];
 
 const STATUSES = ["open", "in_progress", "resolved", "closed"];
 
-const ACTIVITY_TYPES = ["ticket_created", "ticket_updated", "status_changed", "ticket_assigned", "note"];
+const ACTIVITY_TYPES = ["ticket_created", "ticket_updated", "status_changed", "ticket_assigned", "note", "comment_added"];
+
+const MAX_COMMENT_LENGTH = 2000;
 
 const ROLES = ["employee", "support_staff", "admin"];
 
@@ -45,5 +47,6 @@ module.exports = {
   STATUSES,
   ROLES,
   ACTIVITY_TYPES,
+  MAX_COMMENT_LENGTH,
   SEED_USERS,
 };
