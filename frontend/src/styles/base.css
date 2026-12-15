@@ -492,3 +492,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .knowledge-section h2 { margin: 0 0 8px; font: 700 13px Manrope; color: #39394d; }
 .knowledge-section p, .knowledge-section li { color: #55566a; font-size: 12px; line-height: 1.6; }
 .knowledge-section ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.activity-events { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.activity-events > li { padding-top: 8px; border-top: 1px solid #eeeef4; }
+.activity-events .activity-meta { margin-top: 0; }
