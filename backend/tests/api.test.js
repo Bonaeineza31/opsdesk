@@ -77,10 +77,10 @@ test("health, root, and CORS endpoints respond correctly", async () => {
     });
     assert.equal(health.status, 200);
     assert.equal(health.json.status, "ok");
-    assert.equal(health.json.checks.api.status, "ok");
-    assert.equal(health.json.checks.database.status, "ok");
-    assert.equal(health.json.checks.database.connected, true);
-    assert.equal(typeof health.json.uptime_seconds, "number");
+    assert.equal(health.json.database.status, "ok");
+    // Only the application and database status are public.
+    assert.deepEqual(Object.keys(health.json).sort(), ["database", "status"]);
+    assert.deepEqual(Object.keys(health.json.database), ["status"]);
 
     const live = await api(ctx.baseUrl, "/health/live");
     assert.equal(live.status, 200);
@@ -590,10 +590,10 @@ test("health reports database problems with 503 and a diagnosis", async () => {
     const res = await api(baseUrl, "/health");
     assert.equal(res.status, 503);
     assert.equal(res.json.status, "error");
-    assert.equal(res.json.checks.api.status, "ok");
-    assert.equal(res.json.checks.database.connected, false);
-    assert.equal(res.json.checks.database.error.code, "ECONNREFUSED");
-    assert.match(res.json.checks.database.problem, /Cannot reach the database host/);
+    assert.equal(res.json.database.status, "error");
+    // No driver errors, hosts, versions or hints leak to anonymous callers.
+    assert.deepEqual(Object.keys(res.json).sort(), ["database", "status"]);
+    assert.doesNotMatch(res.text, /ECONNREFUSED|127\.0\.0\.1|5432/);
 
     // Liveness stays up even when the database is down.
     assert.equal((await api(baseUrl, "/health/live")).status, 200);
@@ -622,7 +622,8 @@ test("health reports missing tables as degraded", async () => {
     const res = await api(`http://127.0.0.1:${server.address().port}`, "/health");
     assert.equal(res.status, 503);
     assert.equal(res.json.status, "degraded");
-    assert.match(res.json.checks.database.problem, /ticket_activity/);
+    assert.deepEqual(Object.keys(res.json).sort(), ["database", "status"]);
+    assert.doesNotMatch(res.text, /ticket_activity/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
