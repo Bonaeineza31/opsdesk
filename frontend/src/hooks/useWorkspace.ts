@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AuthenticatedSession, DashboardSummary, Ticket, TicketInput, TicketUpdate } from '../models';
+import type { ApiUser, AuthenticatedSession, DashboardSummary, Ticket, TicketInput, TicketUpdate } from '../models';
 import { can } from '../policies/permissions';
 import {
+  assignTicket,
   createTicket,
   deleteTicket,
   getDashboardSummary,
@@ -25,9 +26,9 @@ export function useWorkspace(session: AuthenticatedSession | null) {
     setSummary(await getDashboardSummary(token));
   }, [token, wantsSummary]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!token || !user) return;
-    setLoadError('');
+    if (!silent) setLoadError('');
     try {
       const [nextTickets, nextSummary] = await Promise.all([
         getTickets(token, user),
@@ -36,7 +37,8 @@ export function useWorkspace(session: AuthenticatedSession | null) {
       setTickets(nextTickets);
       setSummary(nextSummary);
     } catch (error) {
-      setLoadError(errorMessage(error));
+      // A background refresh should not replace what is on screen with an error banner.
+      if (!silent) setLoadError(errorMessage(error));
     }
   }, [token, user, wantsSummary]);
 
@@ -51,6 +53,20 @@ export function useWorkspace(session: AuthenticatedSession | null) {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
+  // Pick up changes made by other people (e.g. support staff updating an employee's ticket).
+  useEffect(() => {
+    if (!token) return undefined;
+    const refresh = () => { if (document.visibilityState === 'visible') void load(true); };
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [token, load]);
 
   /** Creates a ticket. `warning` is set when the ticket saved but the dashboard refresh failed. */
   async function addTicket(input: TicketInput): Promise<{ ticket: Ticket; warning?: string }> {
@@ -73,6 +89,13 @@ export function useWorkspace(session: AuthenticatedSession | null) {
     return updated;
   }
 
+  async function assign(ticket: Ticket, assignee: ApiUser): Promise<Ticket> {
+    if (!session) throw new Error('Please sign in again.');
+    const updated = await assignTicket(session.token, ticket, assignee);
+    setTickets((current) => current.map((item) => (item.id === ticket.id ? updated : item)));
+    return updated;
+  }
+
   async function removeTicket(ticket: Ticket): Promise<void> {
     if (!session) throw new Error('Please sign in again.');
     await deleteTicket(session.token, ticket);
@@ -86,5 +109,5 @@ export function useWorkspace(session: AuthenticatedSession | null) {
     )));
   }
 
-  return { tickets, summary, loadError, reload: load, addTicket, editTicket, removeTicket, renameOwner };
+  return { tickets, summary, loadError, reload: () => load(), addTicket, editTicket, assign, removeTicket, renameOwner };
 }

@@ -1,4 +1,4 @@
-import type { ApiTicket, ApiUser, Ticket, TicketInput, TicketUpdate } from '../models';
+import type { ActivityEntry, ApiTicket, ApiUser, Ticket, TicketInput, TicketUpdate } from '../models';
 import { formatTicketId } from '../utils/format';
 import { request } from './http';
 
@@ -15,6 +15,7 @@ export function mapApiTicket(ticket: ApiTicket, currentUser: ApiUser, users: Api
     id: formatTicketId(String(ticket.id)),
     recordId: ticket.id,
     createdById: ticket.created_by,
+    assigneeId: ticket.assigned_to,
     title: ticket.title,
     description: ticket.description,
     department: ticket.department,
@@ -67,4 +68,27 @@ export async function updateTicket(
 /** Admin only. */
 export async function deleteTicket(token: string, ticket: Ticket): Promise<void> {
   await request<{ message: string }>(`/api/tickets/${ticket.recordId}`, { token, method: 'DELETE' });
+}
+
+/** Support staff and admins: the people a ticket can be assigned to. */
+export async function getAssignees(token: string): Promise<ApiUser[]> {
+  const result = await request<{ users: ApiUser[] }>('/api/users', { token });
+  return result.users.filter((user) => user.role === 'support_staff' || user.role === 'admin');
+}
+
+/** Support staff and admins. */
+export async function assignTicket(token: string, current: Ticket, assignee: ApiUser): Promise<Ticket> {
+  const result = await request<{ ticket: ApiTicket }>(`/api/tickets/${current.recordId}/assign`, {
+    token,
+    method: 'PATCH',
+    body: { assigned_to: assignee.id },
+  });
+  const updated = mapApiTicket(result.ticket, assignee, [assignee]);
+  return { ...updated, createdBy: current.createdBy };
+}
+
+/** The change history of one ticket (employees can read it for their own tickets). */
+export async function getTicketHistory(token: string, ticket: Ticket): Promise<ActivityEntry[]> {
+  const result = await request<{ activity: ActivityEntry[] }>(`/api/tickets/${ticket.recordId}/activity`, { token });
+  return result.activity;
 }

@@ -5,7 +5,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Topbar } from './components/layout/Topbar';
 import { CreateTicketModal } from './components/tickets/CreateTicketModal';
 import { TicketDetail } from './components/tickets/TicketDetail';
-import { useDepartments, useNotice, usePageRouting, useSession, useWorkspace } from './hooks';
+import { useAssignees, useDepartments, useNotice, usePageRouting, useSession, useWorkspace } from './hooks';
 import type { StatusFilter, Ticket, TicketInput } from './models';
 import { ActivityPage } from './pages/ActivityPage';
 import { DepartmentsPage } from './pages/DepartmentsPage';
@@ -14,7 +14,7 @@ import { LoadingScreen } from './pages/LoadingScreen';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { TicketsManagePage } from './pages/TicketsManagePage';
+import { TicketsManagePage, type TicketsView } from './pages/TicketsManagePage';
 import { UsersPage } from './pages/UsersPage';
 import { can } from './policies/permissions';
 import { canOpenPage, pageLabel, type PageId } from './routes/pages';
@@ -26,6 +26,8 @@ function App() {
   const workspace = useWorkspace(session);
   const { departments, error: departmentsError, addDepartment, editDepartment, removeDepartment, reload: reloadDepartments } = useDepartments(session?.token);
   const { notice, flash, clear: clearNotice } = useNotice();
+  const canAssign = Boolean(session && can(session.user.role, 'ticket:assign'));
+  const assignees = useAssignees(session?.token, canAssign);
 
   const { page: activePage, navigate: setActivePage, reset: resetPage } = usePageRouting(Boolean(session));
   const [query, setQuery] = useState('');
@@ -37,6 +39,10 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const { tickets } = workspace;
+  // Keep the open drawer in step with the list, so changes made by others show up.
+  const openTicket = selectedTicket
+    ? tickets.find((item) => item.id === selectedTicket.id) ?? selectedTicket
+    : null;
   const filteredTickets = useMemo(
     () => filterTickets(tickets, query, statusFilter),
     [tickets, query, statusFilter],
@@ -96,7 +102,7 @@ function App() {
       setStatusFilter('all');
       setQuery('');
       setIsCreateOpen(false);
-      setActivePage('Tickets');
+      setActivePage(seesEveryRequest ? 'All tickets' : 'Tickets');
       flash(warning ?? 'Your ticket has been created.');
     } catch (error) {
       flash(errorMessage(error));
@@ -175,10 +181,14 @@ function App() {
           />
         );
       case 'Tickets':
+      case 'All tickets':
+      case 'Assigned to me': {
+        const view: TicketsView = page === 'Assigned to me' ? 'assigned' : page === 'All tickets' ? 'all' : 'own';
         return (
           <TicketsManagePage
             user={user}
-            tickets={pageTickets}
+            view={view}
+            tickets={view === 'assigned' ? pageTickets.filter((ticket) => String(ticket.assigneeId) === String(user.id)) : pageTickets}
             query={query}
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}
@@ -189,6 +199,7 @@ function App() {
             onBack={() => setActivePage('Overview')}
           />
         );
+      }
       default:
         return (
           <OverviewPage
@@ -200,7 +211,7 @@ function App() {
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}
             onSelect={setSelectedTicket}
-            onViewAll={() => setActivePage('Tickets')}
+            onViewAll={() => setActivePage(seesEveryRequest ? 'All tickets' : 'Tickets')}
             onCreate={() => openCreateTicket()}
             onNotice={flash}
           />
@@ -252,9 +263,13 @@ function App() {
           onCreate={(input) => void createTicket(input)}
         />
       )}
-      {selectedTicket && (
+      {openTicket && (
         <TicketDetail
-          ticket={selectedTicket}
+          ticket={openTicket}
+          token={token}
+          currentUser={user}
+          assignees={assignees}
+          onAssign={canAssign ? workspace.assign : undefined}
           departments={departments}
           canResolve={can(user.role, 'ticket:resolve')}
           startEditing={detailStartsEditing}

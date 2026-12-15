@@ -52,7 +52,7 @@ export function Sidebar({ user, activePage, ticketCount, isOpen, onNavigate, onC
                     key={page.id}
                     icon={<Icon size={18} />}
                     label={pageLabel(page.id, user.role)}
-                    count={page.id === 'Tickets' ? ticketCount.toString() : undefined}
+                    count={page.id === 'Tickets' || page.id === 'All tickets' ? ticketCount.toString() : undefined}
                     active={activePage === page.id}
                     onClick={() => onNavigate(page.id)}
                   />

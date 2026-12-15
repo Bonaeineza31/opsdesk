@@ -6,6 +6,8 @@ export interface Ticket {
   id: string;
   recordId?: number | string;
   createdById?: number | string;
+  /** Id of the support user the ticket is assigned to, if any. */
+  assigneeId?: number | string | null;
   title: string;
   description: string;
   department: string;
