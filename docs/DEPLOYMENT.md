@@ -16,7 +16,7 @@ the Render and Vercel URLs created for your deployment.
    ```
 
    Configure PostgreSQL in `backend/.env` before running `npm run db:setup`.
-   The API creates the required test accounts at startup, but does not create
+   Outside production the API creates the required test accounts at startup, but does not create
    sample tickets. `GET http://localhost:8080/health` should return
    `{"status":"ok"}`.
 
@@ -40,8 +40,13 @@ the Render and Vercel URLs created for your deployment.
 3. Configure `DATABASE_URL` with the Render database's internal connection URL,
    `NODE_ENV=production`, `JWT_SECRET` with a unique random secret, and
    `CORS_ORIGIN` with the exact Vercel frontend origin.
+   The built-in test accounts are **not** created in production (their passwords are public).
+   Create the first administrator by also setting `ADMIN_EMAIL` and `ADMIN_PASSWORD`
+   (12+ characters). Existing test accounts that still use their public password are
+   disabled at startup. After five failed logins an account is blocked for 15 minutes
+   (`LOGIN_MAX_ATTEMPTS`, `LOGIN_BLOCK_MINUTES`); `TRUST_PROXY` defaults to `1` in production.
 4. After deployment, verify `https://<render-service>.onrender.com/health`
-   returns `{"status":"ok"}`.
+   returns `{"status":"ok","database":{"status":"ok"}}`. The public health check only reports the application and database status; diagnostics are written to the server log.
 
 ## Deploy the frontend to Vercel
 
