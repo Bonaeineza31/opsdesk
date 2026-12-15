@@ -136,6 +136,12 @@ function App() {
     return updated;
   }
 
+  async function assignFromQueue(ticket: Ticket, assignee: Parameters<typeof workspace.assign>[1]) {
+    const updated = await workspace.assign(ticket, assignee);
+    flash(`Assigned to ${assignee.name}.`);
+    return updated;
+  }
+
   async function deleteTicket(ticket: Ticket) {
     await workspace.removeTicket(ticket);
     flash('Ticket deleted.');
@@ -219,6 +225,13 @@ function App() {
             onDelete={(ticket) => void deleteTicketFromTable(ticket)}
             onCreate={() => openCreateTicket()}
             onBack={() => setActivePage('Overview')}
+            queue={canAssign ? {
+              tickets: tickets.filter((ticket) => ticket.assigneeId == null && (ticket.status === 'open' || ticket.status === 'in_progress')),
+              assignees,
+              departments,
+              onAssign: assignFromQueue,
+              onUpdate: updateTicket,
+            } : undefined}
           />
         );
       }

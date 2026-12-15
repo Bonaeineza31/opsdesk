@@ -101,6 +101,34 @@ describe('ticket management for support staff', () => {
     expect((await inTable()).queryByText('VPN down')).toBeNull();
   });
 
+  it('lists unassigned requests on Assigned to me and lets support pick one up or reroute it', async () => {
+    const api = mockApi('support_staff');
+    render(<App />);
+    await screen.findByText(/Good morning, Sam/);
+    fireEvent.click(mainNav().getByRole('button', { name: /^Assigned to me/ }));
+
+    const queue = within(await screen.findByRole('region', { name: 'Needs an owner' }));
+    // Only the unassigned, unresolved ticket is waiting for an owner.
+    expect(queue.getByText('Emma laptop')).toBeTruthy();
+    expect(queue.queryByText('Printer jam')).toBeNull();
+    expect(queue.queryByText('VPN down')).toBeNull();
+
+    fireEvent.change(queue.getByLabelText('Department'), { target: { value: 'Finance' } });
+    fireEvent.click(queue.getByRole('button', { name: 'Move to department' }));
+    await waitFor(() => expect(api.calls).toContainEqual(expect.objectContaining({
+      url: '/api/tickets/1', method: 'PATCH', body: JSON.stringify({ department: 'Finance' }),
+    })));
+
+    fireEvent.click(queue.getByRole('button', { name: /Assign to me/ }));
+    await waitFor(() => expect(api.calls).toContainEqual(expect.objectContaining({
+      url: '/api/tickets/1/assign', method: 'PATCH', body: JSON.stringify({ assigned_to: 2 }),
+    })));
+
+    // It leaves the queue and shows up in the assigned list.
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Needs an owner' })).toHaveTextContent('Every open request has an owner.'));
+    expect((await inTable()).getByText('Emma laptop')).toBeTruthy();
+  });
+
   it('lets support assign a ticket from the drawer', async () => {
     const api = mockApi('support_staff');
     render(<App />);

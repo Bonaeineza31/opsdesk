@@ -12,10 +12,12 @@ interface TicketAssignProps {
   /** Departments a ticket can be routed to. */
   departments: string[];
   onUpdate: (ticket: Ticket, updates: TicketUpdate) => Promise<Ticket>;
+  /** Drop the heading, for use inside a list row. */
+  compact?: boolean;
 }
 
 /** Support staff and admins pick who looks after a ticket. */
-export function TicketAssign({ ticket, currentUser, assignees, onAssign, onAssigned, departments, onUpdate }: TicketAssignProps) {
+export function TicketAssign({ ticket, currentUser, assignees, onAssign, onAssigned, departments, onUpdate, compact = false }: TicketAssignProps) {
   const [department, setDepartment] = useState('');
   const [isMoving, setIsMoving] = useState(false);
   const departmentChoice = department || ticket.department;
@@ -58,8 +60,8 @@ export function TicketAssign({ ticket, currentUser, assignees, onAssign, onAssig
   const isMine = String(ticket.assigneeId) === String(currentUser.id);
 
   return (
-    <div className="detail-assign">
-      <div className="detail-section-title">Assignment</div>
+    <div className={compact ? 'detail-assign detail-assign--compact' : 'detail-assign'}>
+      {!compact && <div className="detail-section-title">Assignment</div>}
       <div className="detail-assign-row">
         <label>Assign to
           <select value={selected} onChange={(event) => setChoice(event.target.value)} disabled={isSaving}>

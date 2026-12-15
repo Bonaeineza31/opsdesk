@@ -495,3 +495,10 @@ tbody tr:last-child td { border-bottom: 0; }
 .activity-events { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
 .activity-events > li { padding-top: 8px; border-top: 1px solid #eeeef4; }
 .activity-events .activity-meta { margin-top: 0; }
+.unassigned-queue { margin-bottom: 14px; }
+.queue-list { list-style: none; margin: 0; padding: 0 16px 12px; display: grid; gap: 10px; }
+.queue-item { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px; border: 1px solid #eeeef4; border-radius: 9px; background: #fcfcfe; }
+.queue-title { display: grid; gap: 3px; flex: 1 1 220px; min-width: 0; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
+.queue-title strong { color: #424256; font-size: 12px; }
+.queue-title span { color: #999aa8; font-size: 10px; }
+.detail-assign--compact { margin-top: 0; flex: 2 1 380px; display: grid; gap: 8px; }
