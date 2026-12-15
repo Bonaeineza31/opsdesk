@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from '../App';
 import { loginUrl, nextFromSearch } from '../routes/paths';
+import vercelJson from '../../vercel.json?raw';
 
 const employee = { id: 1, name: 'Emma Employee', email: 'e@example.test', role: 'employee', department: 'IT' };
 const ticket = {
@@ -175,7 +174,7 @@ describe('redirect helpers', () => {
   });
 
   it('serves index.html for every path on Vercel so deep links survive a refresh', () => {
-    const config = JSON.parse(readFileSync(resolve(process.cwd(), 'vercel.json'), 'utf8'));
+    const config = JSON.parse(vercelJson);
     expect(config.rewrites).toContainEqual({ source: '/(.*)', destination: '/index.html' });
   });
 });
