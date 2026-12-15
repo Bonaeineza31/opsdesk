@@ -4,9 +4,11 @@ import type { AuthenticatedSession } from '../models';
 import { login, registerEmployee } from '../services';
 import { errorMessage } from '../utils';
 
-export function LoginPage({ initialError, departments, onAuthenticated, onClearError }: {
+export function LoginPage({ initialError, departments, departmentsError = '', onReloadDepartments, onAuthenticated, onClearError }: {
   initialError: string;
   departments: string[];
+  departmentsError?: string;
+  onReloadDepartments?: () => void;
   onAuthenticated: (session: AuthenticatedSession) => void;
   onClearError: () => void;
 }) {
@@ -60,6 +62,7 @@ export function LoginPage({ initialError, departments, onAuthenticated, onClearE
           <div className="auth-mobile-brand"><div className="brand-mark"><Headphones size={19} /></div><span>ops<span>desk</span></span></div>
           <div className="auth-form-heading"><div className="auth-form-icon"><Sparkles size={19} /></div><h2>{isRegistering ? 'Create your account' : 'Welcome back'}</h2><p>{isRegistering ? 'Get started with your OpsDesk support workspace.' : 'Sign in to your support workspace to continue.'}</p></div>
           {displayedError && <div className="auth-error" role="alert">{displayedError}</div>}
+          {isRegistering && !displayedError && departmentsError && <div className="auth-error" role="alert">Could not load departments. {departmentsError}</div>}
           <form className="auth-form" onSubmit={submit}>
             {isRegistering && <>
               <label>Full name<input autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} required maxLength={120} placeholder="Your name" /></label>
@@ -69,7 +72,7 @@ export function LoginPage({ initialError, departments, onAuthenticated, onClearE
             <label>Password<input type="password" autoComplete={isRegistering ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} required minLength={isRegistering ? 6 : undefined} placeholder={isRegistering ? 'At least 6 characters' : 'Enter your password'} /></label>
             <button type="submit" className="button button-primary auth-submit" disabled={isSubmitting}>{isSubmitting ? 'Please wait…' : isRegistering ? 'Create account' : 'Sign in'} <ArrowRight size={16} /></button>
           </form>
-          <div className="auth-switch">{isRegistering ? 'Already have an account?' : 'New to OpsDesk?'} <button onClick={() => { setIsRegistering(!isRegistering); setFormError(''); onClearError(); }}>{isRegistering ? 'Sign in' : 'Create an account'}</button></div>
+          <div className="auth-switch">{isRegistering ? 'Already have an account?' : 'New to OpsDesk?'} <button onClick={() => { if (!isRegistering) onReloadDepartments?.(); setIsRegistering(!isRegistering); setFormError(''); onClearError(); }}>{isRegistering ? 'Sign in' : 'Create an account'}</button></div>
           <p className="auth-privacy"><ShieldCheck size={14} /> Your account details are protected.</p>
         </div>
       </section>

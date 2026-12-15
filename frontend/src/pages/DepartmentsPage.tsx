@@ -9,12 +9,13 @@ interface DepartmentsPageProps {
   departments: string[];
   tickets: Ticket[];
   onAdd: (name: string) => Promise<void>;
+  onRename: (name: string, newName: string) => Promise<void>;
   onRemove: (name: string) => Promise<void>;
   onNotice: (message: string) => void;
 }
 
 /** Admin-only: see the departments and add new ones. */
-export function DepartmentsPage({ departments, tickets, onAdd, onRemove, onNotice }: DepartmentsPageProps) {
+export function DepartmentsPage({ departments, tickets, onAdd, onRename, onRemove, onNotice }: DepartmentsPageProps) {
   const [name, setName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -31,6 +32,24 @@ export function DepartmentsPage({ departments, tickets, onAdd, onRemove, onNotic
       setError(errorMessage(addError));
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+
+  async function rename(department: string) {
+    const next = draft.trim();
+    if (!next || next === department) {
+      setEditing(null);
+      return;
+    }
+    try {
+      await onRename(department, next);
+      onNotice(`Department “${department}” renamed to “${next}”.`);
+      setEditing(null);
+    } catch (renameError) {
+      onNotice(errorMessage(renameError));
     }
   }
 
@@ -71,8 +90,15 @@ export function DepartmentsPage({ departments, tickets, onAdd, onRemove, onNotic
             <ul className="department-list">
               {departments.map((department) => (
                 <li key={department}>
-                  <span>{department}</span>
+                  {editing === department ? (
+                    <form onSubmit={(event) => { event.preventDefault(); void rename(department); }}>
+                      <input aria-label={`New name for ${department}`} value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={64} autoFocus />
+                      <button className="action-button" type="submit">Save</button>
+                      <button className="action-button" type="button" onClick={() => setEditing(null)}>Cancel</button>
+                    </form>
+                  ) : <span>{department}</span>}
                   <span className="department-meta">
+                    <button className="action-button" aria-label={`Rename ${department}`} onClick={() => { setEditing(department); setDraft(department); }}>Rename</button>
                     <small>{ticketCount(department)} request{ticketCount(department) === 1 ? '' : 's'}</small>
                     <ConfirmButton className="action-button action-button--danger" ariaLabel={`Remove ${department}`} confirmLabel="Remove" onConfirm={() => remove(department)}><Trash2 size={14} /> Remove</ConfirmButton>
                   </span>

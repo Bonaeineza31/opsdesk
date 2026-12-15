@@ -24,7 +24,7 @@ import { errorMessage, filterTickets } from './utils';
 function App() {
   const { session, isBooting, authError, clearAuthError, signIn, signOut, replaceUser } = useSession();
   const workspace = useWorkspace(session);
-  const { departments, addDepartment, removeDepartment, reload: reloadDepartments } = useDepartments(session?.token);
+  const { departments, error: departmentsError, addDepartment, editDepartment, removeDepartment, reload: reloadDepartments } = useDepartments(session?.token);
   const { notice, flash, clear: clearNotice } = useNotice();
 
   const { page: activePage, navigate: setActivePage, reset: resetPage } = usePageRouting(Boolean(session));
@@ -48,6 +48,8 @@ function App() {
       <LoginPage
         initialError={authError}
         departments={departments}
+        departmentsError={departmentsError}
+        onReloadDepartments={() => void reloadDepartments()}
         onAuthenticated={signIn}
         onClearError={clearAuthError}
       />
@@ -66,6 +68,8 @@ function App() {
     : tickets.filter((ticket) => String(ticket.createdById) === String(user.id)).length;
 
   function navigate(next: PageId) {
+    // These pages list departments, so re-read them in case an admin changed them.
+    if (next === 'Settings' || next === 'Users' || next === 'Departments') void reloadDepartments();
     setActivePage(next);
     setSidebarOpen(false);
   }
@@ -161,6 +165,11 @@ function App() {
             departments={departments}
             tickets={tickets}
             onAdd={(name) => addDepartment(token, name)}
+            onRename={async (name, newName) => {
+              await editDepartment(token, name, newName);
+              // Tickets and users carry the department name, so refresh them too.
+              void workspace.reload();
+            }}
             onRemove={(name) => removeDepartment(token, name)}
             onNotice={flash}
           />
