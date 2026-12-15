@@ -25,6 +25,11 @@ function createApp({ store, config }) {
   const app = express();
   const { authenticate, requireRole } = createAuthMiddleware(store, config.jwtSecret);
 
+  if (config.trustProxy) {
+    const hops = Number(config.trustProxy);
+    app.set("trust proxy", Number.isNaN(hops) ? config.trustProxy : hops);
+  }
+
   app.use(cors(buildCorsOptions(config.corsOrigin)));
   app.use(express.json());
 

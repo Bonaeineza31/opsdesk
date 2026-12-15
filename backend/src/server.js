@@ -6,7 +6,7 @@ const { createApp } = require("./app");
 async function startServer() {
   const config = getConfig();
   const store = await createStore(config);
-  await seedDatabase(store);
+  await seedDatabase(store, config);
 
   const app = createApp({ store, config });
   const server = app.listen(config.port, () => {
