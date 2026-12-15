@@ -31,7 +31,7 @@ function mockApi(role: Role) {
     const method = init?.method ?? 'GET';
     calls.push({ url: input, method, body: init?.body as string | undefined });
     if (input === '/api/auth/me') return json({ user });
-    if (input === '/api/departments') return json({ departments: [{ id: 1, name: 'IT' }] });
+    if (input === '/api/departments') return json({ departments: [{ id: 1, name: 'IT' }, { id: 2, name: 'Finance' }] });
     if (input === '/api/tickets') {
       return json({ tickets: role === 'employee' ? tickets.filter((t) => t.created_by === 1) : tickets });
     }
@@ -43,6 +43,12 @@ function mockApi(role: Role) {
     if (assign && method === 'PATCH') {
       const ticket = tickets.find((t) => t.id === Number(assign[1]))!;
       ticket.assigned_to = JSON.parse(String(init?.body)).assigned_to;
+      return json({ ticket });
+    }
+    const patch = /^\/api\/tickets\/(\d+)$/.exec(input);
+    if (patch && method === 'PATCH') {
+      const ticket = tickets.find((t) => t.id === Number(patch[1]))!;
+      Object.assign(ticket, JSON.parse(String(init?.body)));
       return json({ ticket });
     }
     const del = /^\/api\/tickets\/(\d+)$/.exec(input);
@@ -110,6 +116,27 @@ describe('ticket management for support staff', () => {
     });
     expect(await screen.findByText('Assignment')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('button', { name: /Assign to me/ })).toBeNull());
+  });
+
+  it('lets support route a ticket to another department', async () => {
+    const api = mockApi('support_staff');
+    render(<App />);
+    await screen.findByText(/Good morning, Sam/);
+    fireEvent.click(mainNav().getByRole('button', { name: /^All tickets/ }));
+    fireEvent.click((await inTable()).getByText('Emma laptop'));
+
+    const move = await screen.findByRole('button', { name: 'Move to department' });
+    expect((move as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'Finance' } });
+    fireEvent.click(move);
+
+    await waitFor(() => {
+      expect(api.calls).toContainEqual(expect.objectContaining({
+        url: '/api/tickets/1', method: 'PATCH', body: JSON.stringify({ department: 'Finance' }),
+      }));
+    });
+    expect(api.tickets[0].department).toBe('Finance');
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Move to department' }) as HTMLButtonElement).disabled).toBe(true));
   });
 
   it('only deletes a ticket after the admin confirms', async () => {

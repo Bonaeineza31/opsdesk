@@ -89,7 +89,7 @@ export function TicketDetail({ ticket, token, currentUser, assignees = [], onAss
             <div className="detail-section-title">Request details</div>
             <dl className="detail-list"><div><dt>Department</dt><dd>{current.department}</dd></div><div><dt>Created by</dt><dd>{current.createdBy}</dd></div><div><dt>Assigned to</dt><dd>{current.assignee ?? 'Awaiting assignment'}</dd></div><div><dt>Created</dt><dd>{formatDate(current.createdAt)}</dd></div></dl>
             <TicketComments token={token} ticket={current} currentUser={currentUser} onPosted={() => setHistoryVersion((version) => version + 1)} />
-            {onAssign && <TicketAssign ticket={current} currentUser={currentUser} assignees={assignees} onAssign={onAssign} onAssigned={setCurrent} />}
+            {onAssign && <TicketAssign ticket={current} currentUser={currentUser} assignees={assignees} onAssign={onAssign} onAssigned={setCurrent} departments={departments} onUpdate={onUpdate} />}
             <TicketHistory token={token} ticket={current} refreshKey={historyVersion} />
             {error && <p className="settings-feedback settings-feedback--error" role="alert">{error}</p>}
             {(canResolve || canEdit || canDelete) && (

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { UserCheck } from 'lucide-react';
-import type { ApiUser, Ticket } from '../../models';
+import type { ApiUser, Ticket, TicketUpdate } from '../../models';
 import { errorMessage } from '../../utils';
 
 interface TicketAssignProps {
@@ -9,10 +9,31 @@ interface TicketAssignProps {
   assignees: ApiUser[];
   onAssign: (ticket: Ticket, assignee: ApiUser) => Promise<Ticket>;
   onAssigned: (ticket: Ticket) => void;
+  /** Departments a ticket can be routed to. */
+  departments: string[];
+  onUpdate: (ticket: Ticket, updates: TicketUpdate) => Promise<Ticket>;
 }
 
 /** Support staff and admins pick who looks after a ticket. */
-export function TicketAssign({ ticket, currentUser, assignees, onAssign, onAssigned }: TicketAssignProps) {
+export function TicketAssign({ ticket, currentUser, assignees, onAssign, onAssigned, departments, onUpdate }: TicketAssignProps) {
+  const [department, setDepartment] = useState('');
+  const [isMoving, setIsMoving] = useState(false);
+  const departmentChoice = department || ticket.department;
+  const departmentOptions = departments.includes(ticket.department) ? departments : [ticket.department, ...departments];
+
+  async function moveToDepartment() {
+    setError('');
+    setIsMoving(true);
+    try {
+      onAssigned(await onUpdate(ticket, { department: departmentChoice }));
+      setDepartment('');
+    } catch (moveError) {
+      setError(errorMessage(moveError));
+    } finally {
+      setIsMoving(false);
+    }
+  }
+
   const [choice, setChoice] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -50,6 +71,14 @@ export function TicketAssign({ ticket, currentUser, assignees, onAssign, onAssig
           {isSaving ? 'Assigning…' : 'Assign'}
         </button>
         {!isMine && <button className="button button-quiet" disabled={isSaving} onClick={() => void assignTo(currentUser)}><UserCheck size={15} /> Assign to me</button>}
+      </div>
+      <div className="detail-assign-row">
+        <label>Department
+          <select value={departmentChoice} onChange={(event) => setDepartment(event.target.value)} disabled={isMoving}>
+            {departmentOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+        <button className="button button-quiet" disabled={isMoving || departmentChoice === ticket.department} onClick={() => void moveToDepartment()}>{isMoving ? 'Moving…' : 'Move to department'}</button>
       </div>
       {error && <p className="settings-feedback settings-feedback--error" role="alert">{error}</p>}
     </div>
