@@ -1,5 +1,8 @@
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
+/** Fired when the API rejects a signed-in request with 401 (expired or invalid token). */
+export const SESSION_EXPIRED_EVENT = 'opsdesk:session-expired';
+
 export interface RequestOptions {
   token?: string;
   method?: string;
@@ -33,6 +36,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   if (!response.ok) {
+    if (response.status === 401 && options.token) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
     if (response.status >= 502) {
       throw new Error(`The OpsDesk API is unavailable (HTTP ${response.status}). Check that the backend is running.`);
     }

@@ -106,3 +106,9 @@ export async function addComment(token: string, ticket: Ticket, body: string): P
   });
   return result.comment;
 }
+
+/** One ticket by id, for links opened directly (employees only get their own). */
+export async function getTicket(token: string, user: ApiUser, id: string | number): Promise<Ticket> {
+  const result = await request<{ ticket: ApiTicket }>(`/api/tickets/${id}`, { token });
+  return mapApiTicket(result.ticket, user, [user]);
+}

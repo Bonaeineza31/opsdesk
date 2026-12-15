@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getCurrentUser } from '../services';
+import { SESSION_EXPIRED_EVENT } from '../services/http';
 import type { ApiUser, AuthenticatedSession } from '../models';
 import { errorMessage } from '../utils';
 
@@ -31,6 +32,18 @@ export function useSession() {
     };
     void restore();
     return () => { cancelled = true; };
+  }, []);
+
+  // Any API call answered with 401 means the session is over: go back to the login screen.
+  useEffect(() => {
+    const onExpired = () => {
+      if (!window.localStorage.getItem(TOKEN_KEY)) return;
+      window.localStorage.removeItem(TOKEN_KEY);
+      setSession(null);
+      setAuthError('Your session has expired. Please sign in again.');
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, []);
 
   const signIn = useCallback((next: AuthenticatedSession) => {

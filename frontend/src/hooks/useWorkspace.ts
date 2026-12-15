@@ -16,6 +16,7 @@ export function useWorkspace(session: AuthenticatedSession | null) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loadError, setLoadError] = useState('');
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const token = session?.token;
   const user = session?.user;
@@ -39,6 +40,8 @@ export function useWorkspace(session: AuthenticatedSession | null) {
     } catch (error) {
       // A background refresh should not replace what is on screen with an error banner.
       if (!silent) setLoadError(errorMessage(error));
+    } finally {
+      setHasLoaded(true);
     }
   }, [token, user, wantsSummary]);
 
@@ -48,6 +51,7 @@ export function useWorkspace(session: AuthenticatedSession | null) {
       setTickets([]);
       setSummary(null);
       setLoadError('');
+      setHasLoaded(false);
       return;
     }
     void load();
@@ -109,5 +113,5 @@ export function useWorkspace(session: AuthenticatedSession | null) {
     )));
   }
 
-  return { tickets, summary, loadError, reload: () => load(), addTicket, editTicket, assign, removeTicket, renameOwner };
+  return { tickets, summary, loadError, hasLoaded, reload: () => load(), addTicket, editTicket, assign, removeTicket, renameOwner };
 }

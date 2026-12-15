@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { PageFooter } from './components/layout/PageFooter';
 import { Sidebar } from './components/layout/Sidebar';
@@ -18,7 +18,7 @@ import { TicketsManagePage, type TicketsView } from './pages/TicketsManagePage';
 import { UsersPage } from './pages/UsersPage';
 import { can } from './policies/permissions';
 import { canOpenPage, pageLabel, type PageId } from './routes/pages';
-import { updateUserProfile } from './services';
+import { getTicket, updateUserProfile } from './services';
 import { errorMessage, filterTickets } from './utils';
 
 function App() {
@@ -29,20 +29,38 @@ function App() {
   const canAssign = Boolean(session && can(session.user.role, 'ticket:assign'));
   const assignees = useAssignees(session?.token, canAssign);
 
-  const { page: activePage, navigate: setActivePage, reset: resetPage } = usePageRouting(Boolean(session));
+  const { page: routePage, ticketId, navigate: setActivePage, openTicket, closeTicket, reset: resetPage } = usePageRouting(Boolean(session), !isBooting);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
-  const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
+  // A ticket opened straight from its URL that isn't in the loaded list.
+  const [fetchedTicket, setFetchedTicket] = useState<Ticket | null>(null);
   const [detailStartsEditing, setDetailStartsEditing] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const { tickets } = workspace;
-  // Keep the open drawer in step with the list, so changes made by others show up.
-  const openTicket = selectedTicket
-    ? tickets.find((item) => item.id === selectedTicket.id) ?? selectedTicket
+  // The open ticket comes from the URL. Prefer the list so changes made by others show up.
+  const listedTicket = ticketId ? tickets.find((item) => String(item.recordId) === ticketId) : undefined;
+  const selectedTicket = ticketId
+    ? listedTicket ?? (fetchedTicket && String(fetchedTicket.recordId) === ticketId ? fetchedTicket : null)
     : null;
+
+  useEffect(() => {
+    if (!session || !ticketId || listedTicket || !workspace.hasLoaded) return undefined;
+    let cancelled = false;
+    getTicket(session.token, session.user, ticketId)
+      .then((found) => { if (!cancelled) setFetchedTicket(found); })
+      .catch((error) => {
+        if (cancelled) return;
+        flash(error instanceof Error && /unavailable|reach/i.test(error.message)
+          ? error.message
+          : 'That ticket does not exist or you do not have access to it.');
+        closeTicket();
+      });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.token, ticketId, listedTicket, workspace.hasLoaded]);
   const filteredTickets = useMemo(
     () => filterTickets(tickets, query, statusFilter),
     [tickets, query, statusFilter],
@@ -65,6 +83,7 @@ function App() {
   const { user, token } = session;
   const seesEveryRequest = can(user.role, 'ticket:viewAll');
   // Never render a page the role isn't allowed to open.
+  const activePage: PageId = routePage === 'Tickets' && seesEveryRequest ? 'All tickets' : routePage;
   const page: PageId = canOpenPage(user.role, activePage) ? activePage : 'Overview';
   const pageTickets = seesEveryRequest
     ? filteredTickets
@@ -85,7 +104,6 @@ function App() {
     resetPage();
     setQuery('');
     setStatusFilter('all');
-    setSelectedTicket(null);
     clearNotice();
   }
 
@@ -129,14 +147,18 @@ function App() {
     setIsCreateOpen(true);
   }
 
+  function selectTicket(ticket: Ticket) {
+    openTicket(ticket.recordId ?? ticket.id.replace(/\D/g, ''));
+  }
+
   function viewTicket(ticket: Ticket) {
     setDetailStartsEditing(false);
-    setSelectedTicket(ticket);
+    selectTicket(ticket);
   }
 
   function editTicketFromTable(ticket: Ticket) {
     setDetailStartsEditing(true);
-    setSelectedTicket(ticket);
+    selectTicket(ticket);
   }
 
   async function deleteTicketFromTable(ticket: Ticket) {
@@ -152,7 +174,7 @@ function App() {
       case 'Knowledge base':
         return <KnowledgePage onCreate={() => openCreateTicket()} />;
       case 'Activity':
-        return <ActivityPage token={token} user={user} tickets={filteredTickets} onSelect={setSelectedTicket} onCreate={() => openCreateTicket()} onNotice={flash} />;
+        return <ActivityPage token={token} user={user} tickets={filteredTickets} onSelect={selectTicket} onCreate={() => openCreateTicket()} onNotice={flash} />;
       case 'Settings':
         return <SettingsPage user={user} departments={departments} onSave={saveProfile} />;
       case 'Users':
@@ -210,7 +232,7 @@ function App() {
             query={query}
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}
-            onSelect={setSelectedTicket}
+            onSelect={selectTicket}
             onViewAll={() => setActivePage(seesEveryRequest ? 'All tickets' : 'Tickets')}
             onCreate={() => openCreateTicket()}
             onNotice={flash}
@@ -239,7 +261,7 @@ function App() {
           query={query}
           onQueryChange={setQuery}
           onOpenMenu={() => setSidebarOpen(true)}
-          onSelectTicket={setSelectedTicket}
+          onSelectTicket={selectTicket}
           onSignOut={handleSignOut}
         />
 
@@ -263,9 +285,9 @@ function App() {
           onCreate={(input) => void createTicket(input)}
         />
       )}
-      {openTicket && (
+      {selectedTicket && (
         <TicketDetail
-          ticket={openTicket}
+          ticket={selectedTicket}
           token={token}
           currentUser={user}
           assignees={assignees}
@@ -277,7 +299,7 @@ function App() {
           canDelete={can(user.role, 'ticket:delete')}
           onUpdate={updateTicket}
           onDelete={deleteTicket}
-          onClose={() => { setSelectedTicket(null); setDetailStartsEditing(false); }}
+          onClose={() => { closeTicket(); setDetailStartsEditing(false); }}
         />
       )}
     </div>
