@@ -21,6 +21,7 @@ function mockApi() {
     if (input === '/api/auth/me') return json({ user: employee });
     if (input === '/api/departments') return json({ departments: [{ id: 1, name: 'IT' }] });
     if (input === '/api/tickets') return json({ tickets: [ticket] });
+    if (input === '/api/users/assignees') return json({ users: [{ id: 1, name: employee.name, role: employee.role, department: employee.department }] });
     if (input === '/api/tickets/7/activity') return json({ activity: [] });
     if (input === '/api/tickets/7/comments' && method === 'GET') return json({ comments });
     if (input === '/api/tickets/7/comments' && method === 'POST') {

@@ -201,7 +201,7 @@ function createPostgresStore(pool) {
       return rows[0];
     },
 
-    async listTickets({ status, priority, department, createdBy } = {}) {
+    async listTickets({ status, priority, department, createdBy, visibleTo } = {}) {
       const conditions = [];
       const params = [];
 
@@ -220,6 +220,10 @@ function createPostgresStore(pool) {
       if (createdBy !== undefined && createdBy !== null) {
         params.push(createdBy);
         conditions.push(`created_by = $${params.length}`);
+      }
+      if (visibleTo !== undefined && visibleTo !== null) {
+        params.push(visibleTo);
+        conditions.push(`(created_by = $${params.length} OR assigned_to = $${params.length})`);
       }
 
       const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -298,9 +302,9 @@ function createPostgresStore(pool) {
       return inTransaction(async (client) => {
         const { rows } = await client.query(
           `INSERT INTO tickets (title, description, department, priority, status, created_by, assigned_to)
-           VALUES ($1, $2, $3, $4, 'open', $5, NULL)
+           VALUES ($1, $2, $3, $4, 'open', $5, $6)
            RETURNING ${TICKET_COLUMNS}`,
-          [ticket.title, ticket.description, ticket.department, ticket.priority, ticket.createdBy]
+          [ticket.title, ticket.description, ticket.department, ticket.priority, ticket.createdBy, ticket.assignedTo || null]
         );
         const created = rows[0];
         await insertActivity(client, buildActivity(created));
@@ -365,7 +369,7 @@ function createPostgresStore(pool) {
       });
     },
 
-    async listActivity({ ticketId, type, createdBy, limit = 50 } = {}) {
+    async listActivity({ ticketId, type, createdBy, visibleTo, limit = 50 } = {}) {
       const conditions = [];
       const params = [];
 
@@ -380,6 +384,10 @@ function createPostgresStore(pool) {
       if (createdBy !== undefined && createdBy !== null) {
         params.push(createdBy);
         conditions.push(`t.created_by = $${params.length}`);
+      }
+      if (visibleTo !== undefined && visibleTo !== null) {
+        params.push(visibleTo);
+        conditions.push(`(t.created_by = $${params.length} OR t.assigned_to = $${params.length})`);
       }
       params.push(limit);
 
@@ -401,6 +409,7 @@ function createPostgresStore(pool) {
     async findActivityById(id) {
       const { rows } = await pool.query(
         `SELECT a.id, a.ticket_id, t.title AS ticket_title, t.created_by AS ticket_created_by,
+                t.assigned_to AS ticket_assigned_to,
                 a.actor_id, u.name AS actor_name, a.type, a.details, a.created_at
          FROM ticket_activity a
          JOIN tickets t ON t.id = a.ticket_id

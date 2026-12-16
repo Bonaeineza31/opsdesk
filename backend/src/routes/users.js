@@ -14,6 +14,18 @@ function createUsersRouter({ store, authenticate, requireRole }) {
 
   router.use(authenticate);
 
+  // All signed-in users may assign requests; expose only the identity fields needed by the picker.
+  router.get("/assignees", async (_req, res, next) => {
+    try {
+      const users = await store.listUsers();
+      return res.status(200).json({
+        users: users.map(({ id, name, role, department }) => ({ id, name, role, department })),
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   async function departmentError(department) {
     return (await validateDepartment(store, department)).error || null;
   }

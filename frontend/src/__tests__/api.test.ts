@@ -51,10 +51,11 @@ describe('OpsDesk API adapter', () => {
     });
   });
 
-  it('sends bearer tokens and only requests users for staff roles', async () => {
+  it('sends bearer tokens and requests a safe assignee list for employees', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ user: employee }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ tickets: [] }), { status: 200 }));
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tickets: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ users: [] }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
     await getCurrentUser('test-token');
@@ -65,7 +66,12 @@ describe('OpsDesk API adapter', () => {
       '/api/auth/me',
       expect.objectContaining({ headers: { Authorization: 'Bearer test-token' } }),
     );
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      '/api/users/assignees',
+      expect.objectContaining({ headers: { Authorization: 'Bearer test-token' } }),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('loads the staff directory to show ticket creator and assignee names', async () => {

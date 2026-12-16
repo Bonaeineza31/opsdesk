@@ -28,6 +28,7 @@ function mockApi(options: ApiOptions = {}) {
     if (headers?.Authorization && options.expired?.()) return json({ error: 'Invalid or expired token' }, 401);
     if (input === '/api/auth/me') return json({ user: employee });
     if (input === '/api/tickets') return json({ tickets: options.listed ?? [ticket] });
+    if (input === '/api/users/assignees') return json({ users: [{ id: employee.id, name: employee.name, role: employee.role, department: employee.department }] });
     if (input === '/api/tickets/7' && method === 'GET') {
       return options.singleStatus && options.singleStatus !== 200
         ? json({ error: 'Forbidden' }, options.singleStatus)

@@ -177,6 +177,69 @@ test("registration enforces validation, duplicates, and employee role", async ()
   }
 });
 
+test("all users can assign requests and assignees receive ticket access and notifications", async () => {
+  const ctx = await startTestApp();
+  try {
+    const creator = await login(ctx.baseUrl, "employee@acmobility.test", "EmployeePass123!");
+    const assigneeRegistration = await api(ctx.baseUrl, "/api/auth/register", {
+      method: "POST",
+      body: {
+        name: "Assigned Employee",
+        email: "assigned@acmobility.test",
+        password: "Password123!",
+        department: "Finance",
+      },
+    });
+    const outsiderRegistration = await api(ctx.baseUrl, "/api/auth/register", {
+      method: "POST",
+      body: {
+        name: "Other Employee",
+        email: "other@acmobility.test",
+        password: "Password123!",
+        department: "HR",
+      },
+    });
+    const assignee = await login(ctx.baseUrl, "assigned@acmobility.test", "Password123!");
+    const outsider = await login(ctx.baseUrl, "other@acmobility.test", "Password123!");
+
+    const assigneeList = await api(ctx.baseUrl, "/api/users/assignees", { token: creator.token });
+    assert.equal(assigneeList.status, 200);
+    assert.ok(assigneeList.json.users.some((user) => user.id === assignee.user.id));
+    assert.ok(assigneeList.json.users.every((user) => (
+      !("email" in user) && !("password" in user) && !("password_hash" in user)
+    )));
+    assert.equal((await api(ctx.baseUrl, "/api/users", { token: creator.token })).status, 403);
+
+    const created = await api(ctx.baseUrl, "/api/tickets", {
+      method: "POST",
+      token: creator.token,
+      body: {
+        title: "Assigned employee request",
+        description: "A request that should notify its assignee.",
+        department: "IT",
+        priority: "medium",
+        assigned_to: assignee.user.id,
+      },
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.json.ticket.assigned_to, assignee.user.id);
+    const ticketId = created.json.ticket.id;
+
+    const assignedTickets = await api(ctx.baseUrl, "/api/tickets", { token: assignee.token });
+    assert.ok(assignedTickets.json.tickets.some((ticket) => ticket.id === ticketId));
+    assert.equal((await api(ctx.baseUrl, `/api/tickets/${ticketId}`, { token: assignee.token })).status, 200);
+    assert.equal((await api(ctx.baseUrl, `/api/tickets/${ticketId}/activity`, { token: assignee.token })).status, 200);
+    const assignedActivity = await api(ctx.baseUrl, "/api/activity", { token: assignee.token });
+    assert.ok(assignedActivity.json.activity.some((entry) => entry.ticket_id === ticketId));
+    assert.equal((await api(ctx.baseUrl, `/api/tickets/${ticketId}`, { token: outsider.token })).status, 403);
+
+    assert.equal(assigneeRegistration.status, 201);
+    assert.equal(outsiderRegistration.status, 201);
+  } finally {
+    await ctx.close();
+  }
+});
+
 test("authenticated users can update their own profile without changing their role", async () => {
   const ctx = await startTestApp();
   try {
@@ -281,7 +344,7 @@ test("ticket creation, filtering, update, assignment, and deletion", async () =>
     const assignBad = await api(ctx.baseUrl, `/api/tickets/${ticketId}/assign`, {
       method: "PATCH",
       token: admin.token,
-      body: { assigned_to: employee.user.id },
+      body: { assigned_to: 999999 },
     });
     assert.equal(assignBad.status, 400);
 

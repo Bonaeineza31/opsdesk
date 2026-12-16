@@ -40,6 +40,8 @@ the Render and Vercel URLs created for your deployment.
 3. Configure `DATABASE_URL` with the Render database's internal connection URL,
    `NODE_ENV=production`, `JWT_SECRET` with a unique random secret, and
    `CORS_ORIGIN` with the exact Vercel frontend origin.
+   The production API requires PostgreSQL and will fail startup if no database
+   connection is configured; it will not silently store accounts in memory.
    The built-in test accounts are **not** created in production (their passwords are public).
    Create the first administrator by also setting `ADMIN_EMAIL` and `ADMIN_PASSWORD`
    (12+ characters). Existing test accounts that still use their public password are

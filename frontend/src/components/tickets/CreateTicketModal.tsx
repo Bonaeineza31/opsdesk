@@ -1,16 +1,20 @@
 import type { FormEvent } from 'react';
 import { Plus, ShieldCheck, Sparkles, X } from 'lucide-react';
-import type { Priority, TicketInput } from '../../models';
+import type { Assignee, Priority, TicketInput } from '../../models';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 
 interface CreateTicketModalProps {
   departments: string[];
+  assignees: Assignee[];
+  assigneesError?: string;
+  isLoadingAssignees?: boolean;
+  currentUserId?: number | string;
   isSubmitting: boolean;
   onClose: () => void;
   onCreate: (input: TicketInput) => void;
 }
 
-export function CreateTicketModal({ departments, isSubmitting, onClose, onCreate }: CreateTicketModalProps) {
+export function CreateTicketModal({ departments, assignees, assigneesError, isLoadingAssignees = false, currentUserId, isSubmitting, onClose, onCreate }: CreateTicketModalProps) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -19,6 +23,7 @@ export function CreateTicketModal({ departments, isSubmitting, onClose, onCreate
       description: String(form.get('description')).trim(),
       department: String(form.get('department')),
       priority: String(form.get('priority')) as Priority,
+      ...(form.get('assigned_to') ? { assigned_to: String(form.get('assigned_to')) } : {}),
     });
   }
 
@@ -33,8 +38,13 @@ export function CreateTicketModal({ departments, isSubmitting, onClose, onCreate
             <label>Department<select name="department" defaultValue={departments[0]} required disabled={!departments.length}>{departments.length ? departments.map((department) => <option key={department}>{department}</option>) : <option value="">No departments yet</option>}</select></label>
             <label>Priority<select name="priority" defaultValue="medium"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
           </div>
+          <label>Assign to<select name="assigned_to" defaultValue="" disabled={isLoadingAssignees || Boolean(assigneesError)}>
+            <option value="">{isLoadingAssignees ? 'Loading people…' : assigneesError ? 'Unavailable' : 'Leave unassigned'}</option>
+            {assignees.map((person) => <option key={person.id} value={String(person.id)}>{person.name}{String(person.id) === String(currentUserId) ? ' (me)' : ''}</option>)}
+          </select></label>
+          {assigneesError && <p className="settings-feedback settings-feedback--error" role="alert">{assigneesError} You can still submit without an assignee.</p>}
           {!departments.length && <div className="auth-error" role="alert">No departments have been set up yet. Ask an admin to add one before creating a request.</div>}
-          <div className="form-note"><ShieldCheck size={15} /> Your request will only be visible to you and the support team.</div>
+          <div className="form-note"><ShieldCheck size={15} /> The person you assign will see this request and a notification.</div>
           <div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={isSubmitting}>Cancel</button><button type="submit" className="button button-primary" disabled={isSubmitting || !departments.length}><Plus size={16} /> {isSubmitting ? 'Submitting…' : 'Submit request'}</button></div>
         </form>
       </section>

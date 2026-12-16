@@ -79,6 +79,17 @@ describe('ticket helpers', () => {
     expect(result[0].id).toBe('OPS-1');
   });
 
+  it('combines status, priority, department, and searchable ticket fields', () => {
+    expect(filterTickets(tickets, '', 'all', 'high', 'operations').map((ticket) => ticket.id)).toEqual(['OPS-1']);
+    expect(filterTickets(tickets, 'resolved test issue')).toHaveLength(1);
+    expect(filterTickets(tickets, '', 'closed').map((ticket) => ticket.id)).toEqual(['OPS-6']);
+  });
+
+  it('finds tickets when search terms are in a different order or appear in assignee details', () => {
+    expect(filterTickets(tickets, 'wifi office').map((ticket) => ticket.id)).toEqual(['OPS-1']);
+    expect(filterTickets(tickets, 'test support').map((ticket) => ticket.id)).toEqual(['OPS-1', 'OPS-3', 'OPS-5', 'OPS-6']);
+  });
+
   it('counts each ticket status, including empty statuses', () => {
     expect(getTicketCounts(tickets)).toEqual({
       open: 2,

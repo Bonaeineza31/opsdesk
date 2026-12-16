@@ -6,7 +6,7 @@ import { Topbar } from './components/layout/Topbar';
 import { CreateTicketModal } from './components/tickets/CreateTicketModal';
 import { TicketDetail } from './components/tickets/TicketDetail';
 import { useAssignees, useDepartments, useNotice, usePageRouting, useSession, useWorkspace } from './hooks';
-import type { StatusFilter, Ticket, TicketInput } from './models';
+import type { PriorityFilter, StatusFilter, Ticket, TicketInput } from './models';
 import { ActivityPage } from './pages/ActivityPage';
 import { DepartmentsPage } from './pages/DepartmentsPage';
 import { KnowledgePage } from './pages/KnowledgePage';
@@ -27,11 +27,13 @@ function App() {
   const { departments, error: departmentsError, addDepartment, editDepartment, removeDepartment, reload: reloadDepartments } = useDepartments(session?.token);
   const { notice, flash, clear: clearNotice } = useNotice();
   const canAssign = Boolean(session && can(session.user.role, 'ticket:assign'));
-  const assignees = useAssignees(session?.token, canAssign);
+  const { assignees, error: assigneesError, isLoading: isLoadingAssignees } = useAssignees(session?.token, Boolean(session));
 
   const { page: routePage, ticketId, navigate: setActivePage, openTicket, closeTicket, reset: resetPage } = usePageRouting(Boolean(session), !isBooting);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
+  const [departmentFilter, setDepartmentFilter] = useState('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
   // A ticket opened straight from its URL that isn't in the loaded list.
@@ -62,8 +64,8 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.token, ticketId, listedTicket, workspace.hasLoaded]);
   const filteredTickets = useMemo(
-    () => filterTickets(tickets, query, statusFilter),
-    [tickets, query, statusFilter],
+    () => filterTickets(tickets, query, statusFilter, priorityFilter, departmentFilter),
+    [tickets, query, statusFilter, priorityFilter, departmentFilter],
   );
 
   if (isBooting) return <LoadingScreen />;
@@ -87,10 +89,16 @@ function App() {
   const page: PageId = canOpenPage(user.role, activePage) ? activePage : 'Overview';
   const pageTickets = seesEveryRequest
     ? filteredTickets
-    : filteredTickets.filter((ticket) => String(ticket.createdById) === String(user.id));
+    : filteredTickets.filter((ticket) => (
+      String(ticket.createdById) === String(user.id)
+      || String(ticket.assigneeId) === String(user.id)
+    ));
   const ticketCount = seesEveryRequest
     ? tickets.length
-    : tickets.filter((ticket) => String(ticket.createdById) === String(user.id)).length;
+    : tickets.filter((ticket) => (
+      String(ticket.createdById) === String(user.id)
+      || String(ticket.assigneeId) === String(user.id)
+    )).length;
 
   function navigate(next: PageId) {
     // These pages list departments, so re-read them in case an admin changed them.
@@ -104,6 +112,8 @@ function App() {
     resetPage();
     setQuery('');
     setStatusFilter('all');
+    setPriorityFilter('all');
+    setDepartmentFilter('all');
     clearNotice();
   }
 
@@ -116,7 +126,7 @@ function App() {
   async function createTicket(input: TicketInput) {
     setIsSubmittingTicket(true);
     try {
-      const { warning } = await workspace.addTicket(input);
+      const { warning } = await workspace.addTicket(input, assignees);
       setStatusFilter('all');
       setQuery('');
       setIsCreateOpen(false);
@@ -133,6 +143,12 @@ function App() {
     const updated = await workspace.editTicket(ticket, updates);
     const onlyStatus = Object.keys(updates).length === 1 && updates.status !== undefined;
     flash(onlyStatus ? (updates.status === 'resolved' ? 'Request marked as resolved.' : 'Request reopened.') : 'Ticket updated.');
+    return updated;
+  }
+
+  async function assignFromQueue(ticket: Ticket, assignee: Parameters<typeof workspace.assign>[1]) {
+    const updated = await workspace.assign(ticket, assignee);
+    flash(`Assigned to ${assignee.name}.`);
     return updated;
   }
 
@@ -203,22 +219,33 @@ function App() {
           />
         );
       case 'Tickets':
-      case 'All tickets':
-      case 'Assigned to me': {
-        const view: TicketsView = page === 'Assigned to me' ? 'assigned' : page === 'All tickets' ? 'all' : 'own';
+      case 'All tickets': {
+        const view: TicketsView = page === 'All tickets' ? 'all' : 'own';
         return (
           <TicketsManagePage
             user={user}
             view={view}
-            tickets={view === 'assigned' ? pageTickets.filter((ticket) => String(ticket.assigneeId) === String(user.id)) : pageTickets}
+            tickets={pageTickets}
             query={query}
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}
+            priorityFilter={priorityFilter}
+            setPriorityFilter={setPriorityFilter}
+            departmentFilter={departmentFilter}
+            setDepartmentFilter={setDepartmentFilter}
+            departments={departments}
             onView={viewTicket}
             onEdit={editTicketFromTable}
             onDelete={(ticket) => void deleteTicketFromTable(ticket)}
             onCreate={() => openCreateTicket()}
             onBack={() => setActivePage('Overview')}
+            queue={canAssign ? {
+              tickets: tickets.filter((ticket) => ticket.assigneeId == null && (ticket.status === 'open' || ticket.status === 'in_progress')),
+              assignees,
+              departments,
+              onAssign: assignFromQueue,
+              onUpdate: updateTicket,
+            } : undefined}
           />
         );
       }
@@ -280,6 +307,10 @@ function App() {
       {isCreateOpen && (
         <CreateTicketModal
           departments={departments}
+          assignees={assignees}
+          assigneesError={assigneesError}
+          isLoadingAssignees={isLoadingAssignees}
+          currentUserId={user.id}
           isSubmitting={isSubmittingTicket}
           onClose={() => setIsCreateOpen(false)}
           onCreate={(input) => void createTicket(input)}

@@ -26,6 +26,9 @@ function mockApi(role: 'employee' | 'support_staff' | 'admin') {
     if (input === '/api/auth/me') return json({ user });
     if (input === '/api/departments') return json({ departments });
     if (input === '/api/tickets') return json({ tickets: role === 'employee' ? [ownTicket] : [ownTicket, otherTicket] });
+    if (input === '/api/users/assignees') {
+      return json({ users: [{ id: user.id, name: user.name, role: user.role, department: user.department }] });
+    }
     if (input === '/api/users' && method === 'GET') {
       return json({ users: [user, { id: 99, name: 'Colleague', email: 'c@example.test', role: 'employee', department: 'Fleet' }] });
     }

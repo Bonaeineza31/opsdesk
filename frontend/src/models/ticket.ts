@@ -1,5 +1,6 @@
 export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
 export type Priority = 'low' | 'medium' | 'high' | 'critical';
+export type PriorityFilter = 'all' | Priority;
 
 /** Ticket as the UI uses it. */
 export interface Ticket {
@@ -49,6 +50,8 @@ export interface TicketInput {
   description: string;
   department: string;
   priority: Priority;
+  /** Support staff and admins can give a new request to someone straight away. */
+  assigned_to?: number | string;
 }
 
 export type TicketUpdate = Partial<TicketInput & { status: TicketStatus }>;

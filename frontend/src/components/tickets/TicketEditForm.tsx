@@ -1,17 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { Save } from 'lucide-react';
-import type { Priority, Ticket, TicketStatus, TicketUpdate } from '../../models';
+import type { Assignee, Priority, Ticket, TicketStatus, TicketUpdate } from '../../models';
 import { errorMessage } from '../../utils';
 
 interface TicketEditFormProps {
   ticket: Ticket;
   departments: string[];
-  onSave: (updates: TicketUpdate) => Promise<void>;
+  /** People the ticket can be assigned to; leave out to hide the field. */
+  assignees?: Assignee[];
+  onSave: (updates: TicketUpdate, assigneeId?: string) => Promise<void>;
   onCancel: () => void;
 }
 
 /** Admin-only form for changing a ticket's fields. */
-export function TicketEditForm({ ticket, departments, onSave, onCancel }: TicketEditFormProps) {
+export function TicketEditForm({ ticket, departments, assignees, onSave, onCancel }: TicketEditFormProps) {
+  const [assigneeId, setAssigneeId] = useState(ticket.assigneeId == null ? '' : String(ticket.assigneeId));
   const [title, setTitle] = useState(ticket.title);
   const [description, setDescription] = useState(ticket.description);
   const [department, setDepartment] = useState(ticket.department);
@@ -25,7 +28,7 @@ export function TicketEditForm({ ticket, departments, onSave, onCancel }: Ticket
     setIsSaving(true);
     setError('');
     try {
-      await onSave({ title: title.trim(), description: description.trim(), department, priority, status });
+      await onSave({ title: title.trim(), description: description.trim(), department, priority, status }, assigneeId);
     } catch (saveError) {
       setError(errorMessage(saveError));
       setIsSaving(false);
@@ -43,6 +46,9 @@ export function TicketEditForm({ ticket, departments, onSave, onCancel }: Ticket
         <label>Priority<select value={priority} onChange={(event) => setPriority(event.target.value as Priority)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
       </div>
       <label>Status<select value={status} onChange={(event) => setStatus(event.target.value as TicketStatus)}><option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></label>
+      {assignees && (
+        <label>Assign to<select value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)}>{ticket.assigneeId == null && <option value="">Leave unassigned</option>}{assignees.map((person) => <option key={person.id} value={String(person.id)}>{person.name}</option>)}</select></label>
+      )}
       {error && <p className="settings-feedback settings-feedback--error" role="alert">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="button button-quiet" onClick={onCancel} disabled={isSaving}>Cancel</button>

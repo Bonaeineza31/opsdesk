@@ -49,6 +49,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
       typeof payload.error === 'string'
         ? payload.error
         : `Request failed with status ${response.status}`;
+    // The backend's answer for a URL it doesn't have: the deployed API is older than this app.
+    if (response.status === 404 && message === 'Route not found') {
+      throw new Error('The API server you are connected to does not support this action yet. Redeploy the backend with the latest code, then try again.');
+    }
     throw new Error(message);
   }
 

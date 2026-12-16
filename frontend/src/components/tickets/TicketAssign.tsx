@@ -1,26 +1,49 @@
 import { useState } from 'react';
 import { UserCheck } from 'lucide-react';
-import type { ApiUser, Ticket } from '../../models';
+import type { ApiUser, Assignee, Ticket, TicketUpdate } from '../../models';
 import { errorMessage } from '../../utils';
 
 interface TicketAssignProps {
   ticket: Ticket;
   currentUser: ApiUser;
-  assignees: ApiUser[];
-  onAssign: (ticket: Ticket, assignee: ApiUser) => Promise<Ticket>;
+  assignees: Assignee[];
+  onAssign: (ticket: Ticket, assignee: Assignee) => Promise<Ticket>;
   onAssigned: (ticket: Ticket) => void;
+  /** Departments a ticket can be routed to. */
+  departments: string[];
+  onUpdate: (ticket: Ticket, updates: TicketUpdate) => Promise<Ticket>;
+  /** Drop the heading, for use inside a list row. */
+  compact?: boolean;
 }
 
 /** Support staff and admins pick who looks after a ticket. */
-export function TicketAssign({ ticket, currentUser, assignees, onAssign, onAssigned }: TicketAssignProps) {
+export function TicketAssign({ ticket, currentUser, assignees, onAssign, onAssigned, departments, onUpdate, compact = false }: TicketAssignProps) {
+  const [department, setDepartment] = useState('');
+  const [isMoving, setIsMoving] = useState(false);
+  const departmentChoice = department || ticket.department;
+  const departmentOptions = departments.includes(ticket.department) ? departments : [ticket.department, ...departments];
+
+  async function moveToDepartment() {
+    setError('');
+    setIsMoving(true);
+    try {
+      onAssigned(await onUpdate(ticket, { department: departmentChoice }));
+      setDepartment('');
+    } catch (moveError) {
+      setError(errorMessage(moveError));
+    } finally {
+      setIsMoving(false);
+    }
+  }
+
   const [choice, setChoice] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
 
   const selected = choice || String(ticket.assigneeId ?? '');
-  const options = assignees.some((user) => String(user.id) === String(currentUser.id)) ? assignees : [currentUser, ...assignees];
+  const options: Assignee[] = assignees.some((user) => String(user.id) === String(currentUser.id)) ? assignees : [currentUser, ...assignees];
 
-  async function assignTo(assignee: ApiUser | undefined) {
+  async function assignTo(assignee: Assignee | undefined) {
     if (!assignee) return;
     setError('');
     setIsSaving(true);
@@ -37,8 +60,8 @@ export function TicketAssign({ ticket, currentUser, assignees, onAssign, onAssig
   const isMine = String(ticket.assigneeId) === String(currentUser.id);
 
   return (
-    <div className="detail-assign">
-      <div className="detail-section-title">Assignment</div>
+    <div className={compact ? 'detail-assign detail-assign--compact' : 'detail-assign'}>
+      {!compact && <div className="detail-section-title">Assignment</div>}
       <div className="detail-assign-row">
         <label>Assign to
           <select value={selected} onChange={(event) => setChoice(event.target.value)} disabled={isSaving}>
@@ -50,6 +73,14 @@ export function TicketAssign({ ticket, currentUser, assignees, onAssign, onAssig
           {isSaving ? 'Assigning…' : 'Assign'}
         </button>
         {!isMine && <button className="button button-quiet" disabled={isSaving} onClick={() => void assignTo(currentUser)}><UserCheck size={15} /> Assign to me</button>}
+      </div>
+      <div className="detail-assign-row">
+        <label>Department
+          <select value={departmentChoice} onChange={(event) => setDepartment(event.target.value)} disabled={isMoving}>
+            {departmentOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+        <button className="button button-quiet" disabled={isMoving || departmentChoice === ticket.department} onClick={() => void moveToDepartment()}>{isMoving ? 'Moving…' : 'Move to department'}</button>
       </div>
       {error && <p className="settings-feedback settings-feedback--error" role="alert">{error}</p>}
     </div>

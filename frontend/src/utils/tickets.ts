@@ -1,16 +1,21 @@
-import type { StatusFilter, Ticket, TicketActivity } from '../models';
+import type { PriorityFilter, StatusFilter, Ticket, TicketActivity } from '../models';
 
 export function filterTickets(
   tickets: Ticket[],
   query: string,
   status: StatusFilter = 'all',
+  priority: PriorityFilter = 'all',
+  department = 'all',
 ): Ticket[] {
   const normalize = (value: string) => value.toLowerCase().replace(/-/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-  const normalizedQuery = normalize(query);
+  const queryTerms = normalize(query).split(/\s+/).filter(Boolean);
   return tickets.filter((ticket) => {
     const matchesStatus = status === 'all' || ticket.status === status;
-    const searchable = normalize(`${ticket.id} ${ticket.title} ${ticket.department} ${ticket.createdBy}`);
-    return matchesStatus && (!normalizedQuery || searchable.includes(normalizedQuery));
+    const matchesPriority = priority === 'all' || ticket.priority === priority;
+    const matchesDepartment = department === 'all' || ticket.department.toLowerCase() === department.toLowerCase();
+    const searchable = normalize(`${ticket.id} ${ticket.title} ${ticket.description} ${ticket.department} ${ticket.priority} ${ticket.status} ${ticket.createdBy} ${ticket.assignee ?? ''}`);
+    const matchesQuery = queryTerms.every((term) => searchable.includes(term));
+    return matchesStatus && matchesPriority && matchesDepartment && matchesQuery;
   });
 }
 

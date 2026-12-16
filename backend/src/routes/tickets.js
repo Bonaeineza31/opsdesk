@@ -11,7 +11,7 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
 
   router.post("/", async (req, res, next) => {
     try {
-      const { title, description, department, priority } = req.body || {};
+      const { title, description, department, priority, assigned_to: assignedToInput } = req.body || {};
 
       if (!isNonEmptyString(title)) {
         return res.status(400).json({ error: "Title is required" });
@@ -29,6 +29,18 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         });
       }
 
+      // Any signed-in user may assign a new request to another user.
+      let assignee = null;
+      if (assignedToInput !== undefined && assignedToInput !== null && assignedToInput !== "") {
+        const assigneeId = parsePositiveInt(assignedToInput);
+        assignee = assigneeId ? await store.findUserById(assigneeId) : null;
+        if (!assignee) {
+          return res.status(400).json({
+            error: "Assignee must be an existing user",
+          });
+        }
+      }
+
       const ticket = await store.createTicketWithActivity(
         {
           title: title.trim(),
@@ -36,6 +48,7 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
           department: departmentCheck.department.name,
           priority,
           createdBy: req.user.id,
+          assignedTo: assignee ? assignee.id : null,
         },
         (created) => ({
           ticketId: created.id,
@@ -45,6 +58,7 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
             title: created.title,
             department: created.department,
             priority: created.priority,
+            ...(assignee ? { assigned_to: assignee.id, assignee_name: assignee.name } : {}),
           },
         })
       );
@@ -65,9 +79,7 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
           typeof department === "string" && department.trim() ? department.trim() : undefined,
       };
 
-      if (req.user.role === "employee") {
-        filters.createdBy = req.user.id;
-      }
+      if (req.user.role === "employee") filters.visibleTo = req.user.id;
 
       const tickets = await store.listTickets(filters);
       return res.status(200).json({ tickets });
@@ -88,8 +100,8 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
         return res.status(404).json({ error: "Ticket not found" });
       }
 
-      if (req.user.role === "employee" && ticket.created_by !== req.user.id) {
-        return res.status(403).json({ error: "Forbidden: you can only view your own tickets" });
+      if (req.user.role === "employee" && ticket.created_by !== req.user.id && ticket.assigned_to !== req.user.id) {
+        return res.status(403).json({ error: "Forbidden: you can only view tickets you created or are assigned to" });
       }
 
       return res.status(200).json({ ticket });
@@ -109,8 +121,8 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
       if (!ticket) {
         return res.status(404).json({ error: "Ticket not found" });
       }
-      if (req.user.role === "employee" && ticket.created_by !== req.user.id) {
-        return res.status(403).json({ error: "Forbidden: you can only view your own tickets" });
+      if (req.user.role === "employee" && ticket.created_by !== req.user.id && ticket.assigned_to !== req.user.id) {
+        return res.status(403).json({ error: "Forbidden: you can only view tickets you created or are assigned to" });
       }
 
       const limit = parseLimit(req.query.limit);
@@ -125,8 +137,7 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
     }
   });
 
-  // Loads the ticket and checks the caller may see it. Sends the error response and returns
-  // null when they may not (employees only reach their own tickets).
+  // Loads the ticket and checks the caller may see it.
   async function loadAccessibleTicket(req, res) {
     const ticketId = parsePositiveInt(req.params.id);
     const ticket = ticketId ? await store.findTicketById(ticketId) : null;
@@ -134,8 +145,8 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
       res.status(404).json({ error: "Ticket not found" });
       return null;
     }
-    if (req.user.role === "employee" && ticket.created_by !== req.user.id) {
-      res.status(403).json({ error: "Forbidden: you can only access your own tickets" });
+    if (req.user.role === "employee" && ticket.created_by !== req.user.id && ticket.assigned_to !== req.user.id) {
+      res.status(403).json({ error: "Forbidden: you can only access tickets you created or are assigned to" });
       return null;
     }
     return ticket;
@@ -287,9 +298,9 @@ function createTicketsRouter({ store, authenticate, requireRole }) {
       }
 
       const assignee = await store.findUserById(assigneeId);
-      if (!assignee || (assignee.role !== "support_staff" && assignee.role !== "admin")) {
+      if (!assignee) {
         return res.status(400).json({
-          error: "Assignee must be an existing support_staff or admin user",
+          error: "Assignee must be an existing user",
         });
       }
 
