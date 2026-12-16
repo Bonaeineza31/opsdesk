@@ -213,7 +213,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .form-note svg { color: #64ad91; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; padding-top: 14px; border-top: 1px solid #f0f0f4; }
 
-.detail-drawer { width: min(100%, 420px); height: 100%; position: absolute; top: 0; right: 0; display: flex; flex-direction: column; padding: 26px; background: white; box-shadow: -10px 0 40px #1c1b3220; animation: drawer-enter .2s ease-out; }
+.detail-drawer { width: min(100%, 420px); height: 100%; max-height: 100dvh; position: absolute; top: 0; right: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 26px; background: white; box-shadow: -10px 0 40px #1c1b3220; animation: drawer-enter .2s ease-out; }
 @keyframes drawer-enter { from { transform: translateX(20px); opacity: .8; } to { transform: translateX(0); opacity: 1; } }
 .detail-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 32px; color: #999aa8; }
 .detail-id { font-size: 10px; font-weight: 600; letter-spacing: .5px; }
@@ -365,6 +365,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .settings-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 680px) {
+  .detail-drawer { position: relative; top: auto; right: auto; width: min(420px, calc(100vw - 32px)); height: min(88dvh, 720px); max-height: calc(100dvh - 24px); padding: 18px; border-radius: 12px; }
   .auth-shell { min-height: 100vh; display: block; background: #f6f7fb; }
   .auth-story { display: none; }
   .auth-panel { min-height: 100vh; padding: 24px; }
