@@ -213,7 +213,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .form-note svg { color: #64ad91; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; padding-top: 14px; border-top: 1px solid #f0f0f4; }
 
-.detail-drawer { width: min(100%, 420px); height: min(88dvh, 720px); max-height: calc(100dvh - 32px); position: relative; margin-left: auto; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 22px; border-radius: 12px; background: white; box-shadow: -10px 0 40px #1c1b3220; animation: drawer-enter .2s ease-out; }
+.detail-drawer { width: min(100%, 420px); height: min(72dvh, 620px); max-height: calc(100dvh - 32px); position: relative; margin-left: auto; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 22px; border-radius: 12px; background: white; box-shadow: -10px 0 40px #1c1b3220; animation: drawer-enter .2s ease-out; }
 @keyframes drawer-enter { from { transform: translateX(20px); opacity: .8; } to { transform: translateX(0); opacity: 1; } }
 .detail-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 32px; color: #999aa8; }
 .detail-id { font-size: 10px; font-weight: 600; letter-spacing: .5px; }
