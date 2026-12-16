@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { TicketList } from '../components/tickets/TicketList';
 import { UnassignedQueue } from '../components/tickets/UnassignedQueue';
-import type { ApiUser, Assignee, StatusFilter, Ticket, TicketUpdate } from '../models';
+import type { ApiUser, Assignee, PriorityFilter, StatusFilter, Ticket, TicketUpdate } from '../models';
 import { can } from '../policies/permissions';
 
 export type TicketsView = 'own' | 'all';
@@ -15,6 +15,11 @@ interface TicketsManagePageProps {
   query: string;
   statusFilter: StatusFilter;
   setStatusFilter: (filter: StatusFilter) => void;
+  priorityFilter: PriorityFilter;
+  setPriorityFilter: (filter: PriorityFilter) => void;
+  departmentFilter: string;
+  setDepartmentFilter: (filter: string) => void;
+  departments: string[];
   onView: (ticket: Ticket) => void;
   onEdit: (ticket: Ticket) => void;
   onDelete: (ticket: Ticket) => void;
@@ -34,7 +39,7 @@ interface TicketsManagePageProps {
  * The Tickets menu.
  * Admins can add, read, edit and delete. Everyone else can add and read.
  */
-export function TicketsManagePage({ user, view = 'own', tickets, query, statusFilter, setStatusFilter, onView, onEdit, onDelete, onCreate, onBack, queue }: TicketsManagePageProps) {
+export function TicketsManagePage({ user, view = 'own', tickets, query, statusFilter, setStatusFilter, priorityFilter, setPriorityFilter, departmentFilter, setDepartmentFilter, departments, onView, onEdit, onDelete, onCreate, onBack, queue }: TicketsManagePageProps) {
   const canEdit = can(user.role, 'ticket:edit');
   const canDelete = can(user.role, 'ticket:delete');
 
@@ -59,6 +64,11 @@ export function TicketsManagePage({ user, view = 'own', tickets, query, statusFi
         query={query}
         statusFilter={statusFilter}
         setStatusFilter={setStatusFilter}
+        priorityFilter={priorityFilter}
+        setPriorityFilter={setPriorityFilter}
+        departmentFilter={departmentFilter}
+        setDepartmentFilter={setDepartmentFilter}
+        departments={departments}
         onSelect={onView}
         onViewAll={onBack}
         showFilters

@@ -21,8 +21,8 @@ function mockApi(role: Role) {
   const user = users[role];
   const tickets = [
     { ...base, id: 1, title: 'Emma laptop', created_by: 1, assigned_to: null },
-    { ...base, id: 2, title: 'Printer jam', created_by: 1, assigned_to: 2 },
-    { ...base, id: 3, title: 'VPN down', created_by: 9, assigned_to: 3 },
+    { ...base, id: 2, title: 'Printer jam', department: 'Finance', priority: 'high', status: 'resolved', created_by: 1, assigned_to: 2 },
+    { ...base, id: 3, title: 'VPN down', department: 'Fleet', priority: 'critical', status: 'closed', created_by: 9, assigned_to: 3 },
   ];
   let history: unknown[] = [];
   const calls: { url: string; method: string; body?: string }[] = [];
@@ -31,7 +31,7 @@ function mockApi(role: Role) {
     const method = init?.method ?? 'GET';
     calls.push({ url: input, method, body: init?.body as string | undefined });
     if (input === '/api/auth/me') return json({ user });
-    if (input === '/api/departments') return json({ departments: [{ id: 1, name: 'IT' }, { id: 2, name: 'Finance' }] });
+    if (input === '/api/departments') return json({ departments: [{ id: 1, name: 'IT' }, { id: 2, name: 'Finance' }, { id: 3, name: 'Fleet' }] });
     if (input === '/api/tickets') {
       if (method === 'POST') {
         const body = JSON.parse(String(init?.body));
@@ -111,6 +111,45 @@ describe('ticket management for support staff', () => {
     expect((await inTable()).getByText('VPN down')).toBeTruthy();
 
     expect(mainNav().queryByRole('button', { name: /Assigned to me/ })).toBeNull();
+  });
+
+  it('filters tickets by priority, department, and closed status, and clears filters', async () => {
+    mockApi('support_staff');
+    render(<App />);
+    await screen.findByText(/Good morning, Sam/);
+    fireEvent.click(mainNav().getByRole('button', { name: /^All tickets/ }));
+    const table = await inTable();
+    expect(await table.findByText('Emma laptop')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }));
+    fireEvent.change(screen.getByLabelText('Filter by priority'), { target: { value: 'critical' } });
+    fireEvent.change(screen.getByLabelText('Filter by department'), { target: { value: 'Fleet' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Closed' }));
+
+    expect(await table.findByText('VPN down')).toBeTruthy();
+    expect(table.queryByText('Emma laptop')).toBeNull();
+    expect(table.queryByText('Printer jam')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await table.findByText('Emma laptop')).toBeTruthy();
+    expect(table.getByText('Printer jam')).toBeTruthy();
+    expect(table.getByText('VPN down')).toBeTruthy();
+  });
+
+  it('searches across ticket fields from the top bar and opens a matching result', async () => {
+    mockApi('support_staff');
+    render(<App />);
+    await screen.findByText(/Good morning, Sam/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open ticket search' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tickets' }), { target: { value: 'Fleet VPN' } });
+
+    const results = await screen.findByRole('listbox', { name: 'Ticket search results' });
+    const result = within(results).getByRole('option', { name: /VPN down/ });
+    fireEvent.click(result);
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent('VPN down');
+    expect(screen.getByRole('textbox', { name: 'Search tickets' })).toHaveValue('');
   });
 
   it('lists unassigned requests at the top of All tickets and lets support pick one up or reroute it', async () => {

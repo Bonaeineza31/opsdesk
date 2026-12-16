@@ -6,7 +6,7 @@ import { Topbar } from './components/layout/Topbar';
 import { CreateTicketModal } from './components/tickets/CreateTicketModal';
 import { TicketDetail } from './components/tickets/TicketDetail';
 import { useAssignees, useDepartments, useNotice, usePageRouting, useSession, useWorkspace } from './hooks';
-import type { StatusFilter, Ticket, TicketInput } from './models';
+import type { PriorityFilter, StatusFilter, Ticket, TicketInput } from './models';
 import { ActivityPage } from './pages/ActivityPage';
 import { DepartmentsPage } from './pages/DepartmentsPage';
 import { KnowledgePage } from './pages/KnowledgePage';
@@ -32,6 +32,8 @@ function App() {
   const { page: routePage, ticketId, navigate: setActivePage, openTicket, closeTicket, reset: resetPage } = usePageRouting(Boolean(session), !isBooting);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
+  const [departmentFilter, setDepartmentFilter] = useState('all');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
   // A ticket opened straight from its URL that isn't in the loaded list.
@@ -62,8 +64,8 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.token, ticketId, listedTicket, workspace.hasLoaded]);
   const filteredTickets = useMemo(
-    () => filterTickets(tickets, query, statusFilter),
-    [tickets, query, statusFilter],
+    () => filterTickets(tickets, query, statusFilter, priorityFilter, departmentFilter),
+    [tickets, query, statusFilter, priorityFilter, departmentFilter],
   );
 
   if (isBooting) return <LoadingScreen />;
@@ -110,6 +112,8 @@ function App() {
     resetPage();
     setQuery('');
     setStatusFilter('all');
+    setPriorityFilter('all');
+    setDepartmentFilter('all');
     clearNotice();
   }
 
@@ -225,6 +229,11 @@ function App() {
             query={query}
             statusFilter={statusFilter}
             setStatusFilter={setStatusFilter}
+            priorityFilter={priorityFilter}
+            setPriorityFilter={setPriorityFilter}
+            departmentFilter={departmentFilter}
+            setDepartmentFilter={setDepartmentFilter}
+            departments={departments}
             onView={viewTicket}
             onEdit={editTicketFromTable}
             onDelete={(ticket) => void deleteTicketFromTable(ticket)}
