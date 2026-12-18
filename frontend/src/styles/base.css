@@ -203,7 +203,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .form-note svg { color: #64ad91; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; padding-top: 14px; border-top: 1px solid #f0f0f4; }
 
-.detail-drawer { width: min(100%, 420px); height: 100%; position: absolute; top: 0; right: 0; display: flex; flex-direction: column; padding: 26px; background: white; box-shadow: -10px 0 40px #1c1b3220; animation: drawer-enter .2s ease-out; }
+.detail-drawer { width: min(100%, 420px); height: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; position: absolute; top: 0; right: 0; display: flex; flex-direction: column; padding: 26px; background: white; box-shadow: -10px 0 40px #1c1b3220; animation: drawer-enter .2s ease-out; }
 @keyframes drawer-enter { from { transform: translateX(20px); opacity: .8; } to { transform: translateX(0); opacity: 1; } }
 .detail-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 32px; color: #999aa8; }
 .detail-id { font-size: 10px; font-weight: 600; letter-spacing: .5px; }
@@ -221,7 +221,10 @@ tbody tr:last-child td { border-bottom: 0; }
 .detail-update strong { color: #55566a; font-size: 10px; }
 .detail-update p { margin: 5px 0; color: #999aa8; font-size: 9px; line-height: 1.5; }
 .detail-update span { display: flex; align-items: center; gap: 4px; color: #b0b0bb; font-size: 8px; }
+/* Keep every section at its natural height so the drawer scrolls instead of squashing content. */
+.detail-drawer > * { flex-shrink: 0; }
 .detail-close-button { width: 100%; margin-top: auto; }
+.detail-drawer .detail-history, .detail-drawer .detail-admin-actions { margin-bottom: 16px; }
 .toast { position: fixed; z-index: 80; top: 82px; right: 34px; display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 0 11px; color: #347e67; border: 1px solid #d5eee5; border-radius: 8px; background: #f2fbf7; box-shadow: 0 8px 22px #24243a12; font-size: 11px; animation: modal-enter .15s ease-out; }
 .toast-close { display: grid; place-items: center; margin-left: 8px; padding: 2px; border: 0; background: transparent; color: #68a58f; }
 
